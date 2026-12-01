@@ -95,14 +95,15 @@ class SpontaneousChatService:
                 self.notifications.notify_spontaneous_chat_message(chat.professional_id, chat.id)
             return message
         except Exception:
-            if file_key: self.storage.path_for(file_key).unlink(missing_ok=True)
+            if file_key:
+                self.storage.delete(file_key)
             raise
 
     def download(self, chat_id, message_id, user):
         chat = self.owned(chat_id, user)
         message = self.repository.message(chat.id, message_id)
         if message is None or not message.file_key: raise SpontaneousChatError(404, 'CHAT_FILE_NOT_FOUND')
-        path = self.storage.path_for(message.file_key)
-        if not path.is_file(): raise SpontaneousChatError(404, 'CHAT_FILE_NOT_FOUND')
+        if not self.storage.exists(message.file_key):
+            raise SpontaneousChatError(404, 'CHAT_FILE_NOT_FOUND')
         self.audit.record(user.id, user.role, AuditAction.READ, 'spontaneous_chat_attachment', message.id, chat.patient_id)
-        return message, path
+        return message

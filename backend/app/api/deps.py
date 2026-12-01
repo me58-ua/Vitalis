@@ -1,3 +1,4 @@
+from functools import lru_cache
 from typing import Annotated
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -20,7 +21,7 @@ from app.repositories.notification_repository import NotificationRepository
 from app.repositories.alcohol_repository import AlcoholLogRepository
 from app.repositories.family_history_repository import FamilyHistoryRepository
 from app.services.notification_service import NotificationService
-from app.services.file_storage import LocalFileStorage
+from app.services.file_storage import FileStorage, LocalFileStorage, S3FileStorage
 from app.config import settings
 
 
@@ -86,7 +87,16 @@ def get_notification_service(
     return NotificationService(repository)
 
 
-def get_file_storage() -> LocalFileStorage:
+@lru_cache(maxsize=1)
+def get_file_storage() -> FileStorage:
+    if settings.S3_BUCKET_NAME:
+        return S3FileStorage(
+            endpoint=settings.S3_ENDPOINT_URL,
+            region=settings.S3_REGION,
+            bucket=settings.S3_BUCKET_NAME,
+            access_key_id=settings.S3_ACCESS_KEY_ID,
+            secret_access_key=settings.S3_SECRET_ACCESS_KEY.get_secret_value(),
+        )
     return LocalFileStorage(settings.FILE_STORAGE_PATH)
 
 

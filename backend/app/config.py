@@ -1,3 +1,4 @@
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -26,6 +27,11 @@ class Settings(BaseSettings):
     GOOGLE_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.8-flash"
     FILE_STORAGE_PATH: str = "storage"
+    S3_ENDPOINT_URL: str = ""
+    S3_REGION: str = ""
+    S3_BUCKET_NAME: str = ""
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
     PRESCRIPTION_EMISSION_WINDOW_HOURS: int = 8
     PRESCRIPTION_MAX_SIZE_BYTES: int = 10 * 1024 * 1024
     HEALTH_DOCUMENT_MAX_SIZE_BYTES: int = 10 * 1024 * 1024
@@ -44,5 +50,20 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def validate_s3_settings(self):
+        fields = {
+            "S3_ENDPOINT_URL": self.S3_ENDPOINT_URL,
+            "S3_REGION": self.S3_REGION,
+            "S3_BUCKET_NAME": self.S3_BUCKET_NAME,
+            "S3_ACCESS_KEY_ID": self.S3_ACCESS_KEY_ID,
+            "S3_SECRET_ACCESS_KEY": self.S3_SECRET_ACCESS_KEY.get_secret_value(),
+        }
+        configured = {name for name, value in fields.items() if value.strip()}
+        if configured and len(configured) != len(fields):
+            raise ValueError(f"Incomplete S3 configuration. Missing: {', '.join(sorted(fields.keys() - configured))}")
+        return self
+
 
 settings = Settings()

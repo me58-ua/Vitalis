@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from app.api.deps import (
@@ -172,10 +172,12 @@ def download_prescription(
     storage: Storage,
 ):
     try:
-        prescription, path = _service(appointments, profiles, prescriptions, storage).download_for_patient(
+        prescription = _service(appointments, profiles, prescriptions, storage).download_for_patient(
             appointment_id, current_user
         )
-        return FileResponse(path, filename=Path(prescription.file_url).name, headers={"Cache-Control": "no-store"})
+        return storage.download(prescription.file_url, Path(prescription.file_url).name, headers={"Cache-Control": "no-store"})
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail="Prescription file not found") from error
     except PrescriptionAccessError as error:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
     except PrescriptionNotFoundError as error:
@@ -188,10 +190,12 @@ def download_professional_prescription(
     appointments: Appointments, profiles: Profiles, prescriptions: Prescriptions, storage: Storage,
 ):
     try:
-        prescription, path = _service(appointments, profiles, prescriptions, storage).download_for_professional(
+        prescription = _service(appointments, profiles, prescriptions, storage).download_for_professional(
             professional_id, appointment_id, current_user,
         )
-        return FileResponse(path, filename=Path(prescription.file_url).name, headers={"Cache-Control": "no-store"})
+        return storage.download(prescription.file_url, Path(prescription.file_url).name, headers={"Cache-Control": "no-store"})
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail="Prescription file not found") from error
     except PrescriptionAccessError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
     except PrescriptionNotFoundError as error:

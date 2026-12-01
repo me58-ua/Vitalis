@@ -2,7 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
-from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import DbSession, get_current_user, get_audit_repository, get_file_storage, get_notification_service
 from app.models import User, UserRole
@@ -83,7 +83,9 @@ async def send_message(chat_id: UUID, user: Current, db: DbSession, storage: Sto
                  notifications: Annotated[NotificationService, Depends(get_notification_service)],
                  client_id: UUID = Form(...), content: str = Form('', max_length=2000), file: UploadFile | None = File(None)):
     if not limiter.allow(f'{user.id}:{chat_id}'): raise HTTPException(429, 'CHAT_RATE_LIMITED')
-    message = translate(lambda: service(db, storage, audits, notifications=notifications).send(chat_id, user, client_id, content, file))
+    message = await run_in_threadpool(
+        translate, lambda: service(db, storage, audits, notifications=notifications).send(chat_id, user, client_id, content, file)
+    )
     result = SpontaneousMessageResponse.model_validate(message)
     db.commit()
     await manager.broadcast(chat_id, {"type": "changed"})
@@ -92,6 +94,9 @@ async def send_message(chat_id: UUID, user: Current, db: DbSession, storage: Sto
 
 @router.get('/{chat_id}/messages/{message_id}/file')
 def download_attachment(chat_id: UUID, message_id: UUID, user: Current, db: DbSession, storage: Storage, audits: Audits):
-    message, path = translate(lambda: service(db, storage, audits).download(chat_id, message_id, user))
-    return FileResponse(path, filename=message.file_name, media_type=message.content_type,
-                        headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+    message = translate(lambda: service(db, storage, audits).download(chat_id, message_id, user))
+    try:
+        return storage.download(message.file_key, message.file_name, media_type=message.content_type,
+                                headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+    except FileNotFoundError as error:
+        raise HTTPException(404, 'CHAT_FILE_NOT_FOUND') from error

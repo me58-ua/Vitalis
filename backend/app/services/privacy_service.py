@@ -33,14 +33,14 @@ class PrivacyService:
             raise PrivacyAccountNotFoundError("Account profile not found")
 
         for file_key in self.privacy.erase_spontaneous_chats(current_user.id):
-            self.storage.path_for(file_key).unlink(missing_ok=True)
+            self.storage.delete(file_key)
 
         patient_id = patient_profile.user_id if patient_profile is not None else None
         if patient_profile is not None:
             file_keys = self.privacy.erase_patient_health(patient_profile.id)
             self.privacy.anonymize_patient_profile(patient_profile)
             for file_key in file_keys:
-                self.storage.path_for(file_key).unlink(missing_ok=True)
+                self.storage.delete(file_key)
         if professional_profile is not None:
             self.privacy.anonymize_professional_profile(professional_profile)
 
