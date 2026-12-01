@@ -86,6 +86,20 @@ def extraction_prompt(question_id):
         shape = 'For status data, the data object must have this shape: ' + shapes[question_id] + '. '
         if question_id == "chronic_conditions":
             shape += 'Use an explicit diagnosis date as YYYY-MM-DD, or null when no date is supplied. '
+        if question_id == "medication":
+            shape += (
+                'Include current self-reported use of prescription and over-the-counter products, vitamins, and supplements. '
+                'Understand colloquial Spanish, spelling variations, and units written without spaces. '
+                'Accept qualitative frequencies verbatim or with equivalent wording: "algunas veces", "de vez en cuando", '
+                '"a ratos", or "cuando me duele" are usable frequencies. Do not convert them to a schedule. '
+                'Preserve a tablet strength as strength per tablet when the number taken at a time is unspecified. '
+                'For an identified product that the patient says they take, use status data even if dose or frequency '
+                'is missing. In each missing field write "No indicada". Never fill in a dose or frequency from product knowledge. '
+                'Example: "tomo algunas veces comprimidos de 1000mg de vitaminas C" returns '
+                '{"status":"data","data":{"records":[{"name":"Vitamina C","dosage":"1000 mg por comprimido",'
+                '"frequency":"Algunas veces","active":true}]}}. '
+                'If the patient reports taking something but gives no identifiable product, use clarify. '
+            )
         shape += 'Use Spanish values. Never return a bare records object or an empty records array to express denial. '
     return (
         'You extract health information for a Spanish patient questionnaire. '
@@ -98,7 +112,7 @@ def extraction_prompt(question_id):
         'Use data for explicit usable facts, none ONLY for an explicit denial of allergies, diagnoses, medication or family history, '
         'unknown ONLY if the patient explicitly says they do not know, and clarify for ambiguous, unrelated or incomplete answers. '
         'For data, place the requested object under data. Never infer allergy severity, medication dose or frequency. '
-        'If required details are absent, use clarify. Accept explicit zero values. '
+        'Use clarify when the question-specific rules require more information. Accept explicit zero values. '
         'For an explicit denial such as "ninguna", "ninguno", "no tengo ninguna" or "no tomo medicamentos" '
         'to the relevant records or family-history question, return exactly {"status":"none","data":{}}. '
         'For "no sé", return exactly {"status":"unknown","data":{}}. '

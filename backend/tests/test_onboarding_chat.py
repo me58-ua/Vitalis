@@ -32,6 +32,16 @@ class Profiles:
 
 
 class OnboardingChatTests(unittest.TestCase):
+    def test_colloquial_supplement_use_is_shown_for_confirmation(self):
+        answer = "tomo algunas veces comprimidos de 1000mg de vitaminas C"
+        self.assertIn(answer, extraction_prompt("medication"))
+        self.start_at("medication")
+        state = self.submit("medication", {"status": "data", "data": {"records": [{
+            "name": "Vitamina C", "dosage": "1000 mg por comprimido", "frequency": "Algunas veces",
+        }]}}, answer)
+        self.assertIn("Dosis: 1000 mg por comprimido. Frecuencia: Algunas veces.", state["pending"]["summary"][0])
+        self.assertEqual(self.profiles.records, [])
+
     def test_family_history_summary_uses_spanish_labels_and_specific_relationships(self):
         _, summary = validate_extraction("family_history", {"status": "data", "data": {"entries": [
             {"relationship": "abuelo", "category": "cancer", "detail": "cáncer de estómago",
@@ -421,6 +431,16 @@ class GeminiClientTests(unittest.TestCase):
         self.assertEqual(args["system_instruction"], "Extract height")
         self.assertIn("178 cm", args["input"])
         self.assertFalse(args["store"])
+
+    @patch("app.ai.onboarding.gemini.settings", SimpleNamespace(GEMINI_API_KEY="synthetic-key", GOOGLE_API_KEY="", AI_API_KEY="", GEMINI_MODEL="gemini-test"))
+    @patch("app.ai.onboarding.gemini.genai.Client")
+    def test_malformed_interaction_output_retries_in_json_mode(self, factory):
+        client = factory.return_value.__enter__.return_value
+        client.interactions.create.return_value.output_text = "No JSON"
+        client.models.generate_content.return_value.text = '{"status":"none","data":{}}'
+        result = GeminiOnboardingClient().complete("Extract", "¿Qué tomas?", "Ninguno")
+        self.assertEqual(result["status"], "none")
+        self.assertEqual(client.models.generate_content.call_args.kwargs["config"].response_mime_type, "application/json")
 
     @patch("app.ai.onboarding.gemini.settings", SimpleNamespace(GEMINI_API_KEY="", GOOGLE_API_KEY="", AI_API_KEY="synthetic-key", GEMINI_MODEL="gemini-4-hydrogen"))
     @patch("app.ai.onboarding.gemini.genai.Client")

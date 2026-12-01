@@ -90,7 +90,7 @@ PREGUNTAS: Final[dict[str, Pregunta]] = {
     ),
     "medication": Pregunta(
         "medication",
-        "¿Tomas actualmente algún medicamento? Puedes indicar el nombre, la dosis y la frecuencia, o responder «ninguno».",
+        "¿Tomas actualmente algún medicamento, vitamina o suplemento? Cuéntanos qué tomas y, si lo sabes, cuánto y con qué frecuencia. Si no tomas ninguno, puedes decir «ninguno».",
         "medicacion",
     ),
 }
