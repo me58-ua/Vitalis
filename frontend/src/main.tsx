@@ -1,8 +1,9 @@
+import { translate } from './i18n/language';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './styles/global.css';
 
 const root = document.getElementById('root');
-if (!root) throw new Error('No se ha encontrado el contenedor de la aplicación.');
+if (!root) throw new Error(translate("No se ha encontrado el contenedor de la aplicación."));
 createRoot(root).render(<StrictMode><App /></StrictMode>);

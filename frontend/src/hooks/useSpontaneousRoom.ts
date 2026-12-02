@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpontaneousChat, getSpontaneousMessages, spontaneousChatError } from '../api/spontaneousChat';
 import type { SpontaneousChat, SpontaneousMessage } from '../types/api';
@@ -28,11 +29,11 @@ export function useSpontaneousRoom(id: string) {
         let added = page.messages, more = page.has_more;
         if (latest) while (more) {
           const cursor = added.at(-1)?.id;
-          if (!cursor || cursor === latest) throw new Error('No se pudo recuperar el historial completo.');
+          if (!cursor || cursor === latest) throw new Error(translate("No se pudo recuperar el historial completo."));
           const next = await getSpontaneousMessages(id, abort.signal, { after_id: cursor });
-          if (next.has_more && next.messages.at(-1)?.id === cursor) throw new Error('Historial incompleto.');
+          if (next.has_more && next.messages.at(-1)?.id === cursor) throw new Error(translate("Historial incompleto."));
           added = [...added, ...next.messages]; more = next.has_more;
-          if (next.has_more && next.messages.length === 0) throw new Error('Historial incompleto.');
+          if (next.has_more && next.messages.length === 0) throw new Error(translate("Historial incompleto."));
         }
         if (abort.signal.aborted) return;
         if (first || !latest) { setHasOlder(page.has_more); first = false; }

@@ -1,7 +1,8 @@
+import { localizedDateTime } from '../i18n/language';
 import type { ProfessionalAppointment } from '../types/api';
 
 const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' });
-const clockFormatter = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clockFormatter = localizedDateTime( { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function madridDay(value: Date | string = new Date()): string {
   const parts = dateFormatter.formatToParts(typeof value === 'string' ? new Date(value) : value);
@@ -22,7 +23,7 @@ export function mondayOf(day: string): string {
   return addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7));
 }
 export function dayLabel(day: string, options: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric' }) {
-  return new Intl.DateTimeFormat('es-ES', { ...options, timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+  return localizedDateTime( { ...options, timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 }
 export function clock(value: string): string { return clockFormatter.format(new Date(value)); }
 function minutes(value: string): number {

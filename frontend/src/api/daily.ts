@@ -1,9 +1,10 @@
+import { translate } from '../i18n/language';
 const sdkUrl = 'https://unpkg.com/@daily-co/daily-js@0.94.0/dist/daily.js';
 
 export interface DailyFrame {
   on(event: 'joined-meeting' | 'left-meeting' | 'camera-error', listener: () => void): void;
   on(event: 'error', listener: (event: { errorMsg?: string }) => void): void;
-  join(options: { url: string; token: string; lang: 'es' }): Promise<unknown>;
+  join(options: { url: string; token: string; lang: 'es' | 'en' }): Promise<unknown>;
   leave(): Promise<unknown>;
   destroy(): Promise<void>;
 }
@@ -22,7 +23,7 @@ export function validateDailyRoomUrl(value: string): void {
   const url = new URL(value);
   if (url.protocol !== 'https:' || !/^[a-z0-9-]+\.daily\.co$/.test(url.host)
       || url.username || url.password || !/^\/[\w-]+$/.test(url.pathname) || url.search || url.hash) {
-    throw new Error('La dirección de videoconsulta recibida no es válida.');
+    throw new Error(translate("La dirección de videoconsulta recibida no es válida."));
   }
 }
 
@@ -38,7 +39,7 @@ export function loadDaily(): Promise<DailySdk> {
       if (window.Daily?.createFrame) resolve(window.Daily);
       else {
         script.remove();
-        reject(new Error('No se pudo cargar Daily.'));
+        reject(new Error(translate("No se pudo cargar Daily.")));
       }
     };
     const timeout = setTimeout(finish, 15000);

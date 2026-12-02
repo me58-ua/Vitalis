@@ -1,3 +1,4 @@
+import { localizedDateTime } from '../i18n/language';
 export type DateTimeKind = 'date' | 'time' | 'datetime-local';
 
 export function validDate(value: string) {
@@ -28,6 +29,6 @@ export function canonicalValue(value: string, kind: DateTimeKind, seconds = fals
   return clock ? `${date}T${clock}` : '';
 }
 
-export const dateFormat = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Madrid' });
-export const dateTimeFormat = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Madrid' });
-export const timeFormat = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Madrid' });
+export const dateFormat = localizedDateTime( { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Madrid' });
+export const dateTimeFormat = localizedDateTime( { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Madrid' });
+export const timeFormat = localizedDateTime( { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Madrid' });

@@ -1,16 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import path from 'node:path';
-import ts from 'typescript';
-
-const root = fileURLToPath(new URL('../', import.meta.url));
-const output = path.join(root, 'test-results', 'agenda');
-await mkdir(output, { recursive: true });
-const source = await readFile(path.join(root, 'src/utils/agenda.ts'), 'utf8');
-await writeFile(path.join(output, 'agenda.mjs'), ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText);
-const { addDays, mondayOf, madridDay, validCalendarDay, blocksForDay, clipInterval } = await import(pathToFileURL(path.join(output, 'agenda.mjs')).href);
+import { compileTestModules } from './compile-test-modules.mjs';
+const url = await compileTestModules('agenda', ['utils/agenda']);
+const { addDays, mondayOf, madridDay, validCalendarDay, blocksForDay, clipInterval } = await import(url('utils/agenda'));
 
 test('vacations span full Madrid days and exclude the midnight end boundary', () => {
   const block = { start_time: '2030-07-01T22:00:00Z', end_time: '2030-07-05T22:00:00Z' };

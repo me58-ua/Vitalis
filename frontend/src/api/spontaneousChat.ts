@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import axios from 'axios';
 import { api } from './client';
 import { errorMessage } from './errors';
@@ -34,14 +35,14 @@ export async function getChatDoctors(search: string, page: number, signal: Abort
 }
 export function spontaneousChatError(error: unknown) {
   const messages: Record<string, string> = {
-    CHAT_OUTSIDE_AVAILABILITY: 'El médico no está disponible para chat ahora: puede estar fuera de horario, con una cita o en una ausencia. Puedes consultar el historial y volver más tarde.',
-    CHAT_CLOSED: 'Esta conversación ya está cerrada. Puedes iniciar otra cuando el médico esté disponible.',
-    CHAT_FILE_TOO_LARGE_OR_EMPTY: 'Adjunta un archivo no vacío de hasta 10 MiB.',
-    CHAT_FILE_TYPE_INVALID: 'El archivo debe ser un PDF o una imagen JPEG/PNG válida.',
-    CHAT_MESSAGE_INVALID: 'Escribe un mensaje de hasta 2000 caracteres o adjunta un archivo.',
-    CHAT_REQUEST_CONFLICT: 'Este envío ya se registró con otros datos. Actualiza el historial antes de volver a enviarlo.',
-    CHAT_NOT_FOUND: 'La conversación no existe o no pertenece a tu cuenta.',
-    CHAT_FILE_NOT_FOUND: 'El adjunto no está disponible.',
+    CHAT_OUTSIDE_AVAILABILITY: translate("El médico no está disponible para chat ahora: puede estar fuera de horario, con una cita o en una ausencia. Puedes consultar el historial y volver más tarde."),
+    CHAT_CLOSED: translate("Esta conversación ya está cerrada. Puedes iniciar otra cuando el médico esté disponible."),
+    CHAT_FILE_TOO_LARGE_OR_EMPTY: translate("Adjunta un archivo no vacío de hasta 10 MiB."),
+    CHAT_FILE_TYPE_INVALID: translate("El archivo debe ser un PDF o una imagen JPEG/PNG válida."),
+    CHAT_MESSAGE_INVALID: translate("Escribe un mensaje de hasta 2000 caracteres o adjunta un archivo."),
+    CHAT_REQUEST_CONFLICT: translate("Este envío ya se registró con otros datos. Actualiza el historial antes de volver a enviarlo."),
+    CHAT_NOT_FOUND: translate("La conversación no existe o no pertenece a tu cuenta."),
+    CHAT_FILE_NOT_FOUND: translate("El adjunto no está disponible."),
   };
   if (axios.isAxiosError(error)) {
     const detail: unknown = error.response?.data?.detail;
@@ -50,6 +51,6 @@ export function spontaneousChatError(error: unknown) {
   return errorMessage(error);
 }
 
-export const availabilityLabels: Record<ChatAvailability['reason'], string> = {
-  available: 'Disponible para chat', outside_hours: 'Fuera del horario de chat', blocked: 'No disponible por ausencia', busy: 'Atendiendo una cita', unavailable: 'No disponible',
-};
+export const availabilityLabels: () => Record<ChatAvailability['reason'], string> = () => ({
+  available: translate("Disponible para chat"), outside_hours: translate("Fuera del horario de chat"), blocked: translate("No disponible por ausencia"), busy: translate("Atendiendo una cita"), unavailable: translate("No disponible"),
+});

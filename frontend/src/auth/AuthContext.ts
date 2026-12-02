@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import { createContext, useContext } from 'react';
 import type { User } from '../types/api';
 
@@ -12,6 +13,6 @@ export interface AuthState {
 export const AuthContext = createContext<AuthState | null>(null);
 export function useAuth() {
   const value = useContext(AuthContext);
-  if (!value) throw new Error('AuthProvider no está disponible.');
+  if (!value) throw new Error(translate("AuthProvider no está disponible."));
   return value;
 }

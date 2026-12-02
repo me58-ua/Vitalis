@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { appointmentHistoryPath, getPatientFollowUp, type PatientFollowUp } from '../../api/appointmentFollowUp';
@@ -10,8 +11,8 @@ import '../../styles/videoconsulta.css';
 
 export function SharedAppointmentNotes({ appointment }: { appointment: PatientFollowUp }) {
   return <>
-    {appointment.shared_diagnosis && <div><h3>Diagnóstico</h3><p className="appointment-note-text">{appointment.shared_diagnosis}</p></div>}
-    {appointment.shared_notes && <div><h3>Notas clínicas</h3><p className="appointment-note-text">{appointment.shared_notes}</p></div>}
+    {appointment.shared_diagnosis && <div><h3>{translate("Diagnóstico")}</h3><p className="appointment-note-text">{appointment.shared_diagnosis}</p></div>}
+    {appointment.shared_notes && <div><h3>{translate("Notas clínicas")}</h3><p className="appointment-note-text">{appointment.shared_notes}</p></div>}
   </>;
 }
 
@@ -44,7 +45,7 @@ export function AppointmentPrescriptionDownload({ appointmentId }: { appointment
   }
 
   return <div><button className="button secondary" type="button" disabled={busy} onClick={() => { void download(); }}>
-    {busy ? 'Descargando…' : 'Descargar receta'}
+    {busy ? translate("Descargando…") : translate("Descargar receta")}
   </button>{error && <p className="error-state" role="alert">{error}</p>}</div>;
 }
 
@@ -57,20 +58,20 @@ export function PatientAppointmentDetailPage() {
   const state = useAdminQuery(load, consultationError);
   const appointment = state.data?.appointment_id === appointmentId ? state.data : null;
   return <main id="contenido" className="consultation-main consultation-patient">
-    <header className="consultation-heading"><h1>Detalles de la cita</h1><Link className="button secondary" to={{ pathname: appointmentHistoryPath, search: backSearch }}>Volver al historial</Link></header>
+    <header className="consultation-heading"><h1>{translate("Detalles de la cita")}</h1><Link className="button secondary" to={{ pathname: appointmentHistoryPath, search: backSearch }}>{translate("Volver al historial")}</Link></header>
     <PatientQueryFeedback {...state} />
     {appointment && <section className="consultation-info appointment-follow-up">
       <div><h2>{appointment.professional_name}</h2><p><time dateTime={appointment.start_time}>{appointmentDate(appointment.start_time)}</time>
         {appointment.end_time && <> – <time dateTime={appointment.end_time}>{appointmentDate(appointment.end_time)}</time></>}</p>
-        <p>{appointmentTypes[appointment.type]} · {appointmentStatuses[appointment.status]}</p>
+        <p>{appointmentTypes()[appointment.type]} · {appointmentStatuses()[appointment.status]}</p>
         {appointment.appointment_reason && <p>{appointment.appointment_reason}</p>}</div>
       <SharedAppointmentNotes appointment={appointment} />
-      {appointment.has_prescription && <div><h3>Archivos adjuntos</h3><AppointmentPrescriptionDownload key={appointmentId} appointmentId={appointmentId} /></div>}
+      {appointment.has_prescription && <div><h3>{translate("Archivos adjuntos")}</h3><AppointmentPrescriptionDownload key={appointmentId} appointmentId={appointmentId} /></div>}
       {!appointment.shared_diagnosis && !appointment.shared_notes && !appointment.has_prescription &&
         appointment.status === 'completed' &&
-        <p>El profesional todavía no ha compartido información sobre esta cita.</p>}
+        <p>{translate("El profesional todavía no ha compartido información sobre esta cita.")}</p>}
       {appointment.type === 'video' && appointment.status === 'completed' &&
-        <div><Link className="button secondary" to={`/patientPanel/chats?appointment=${encodeURIComponent(appointmentId)}`}>Chat de la videoconsulta</Link></div>}
+        <div><Link className="button secondary" to={`/patientPanel/chats?appointment=${encodeURIComponent(appointmentId)}`}>{translate("Chat de la videoconsulta")}</Link></div>}
     </section>}
   </main>;
 }

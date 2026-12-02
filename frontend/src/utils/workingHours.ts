@@ -1,12 +1,13 @@
+import { translate, appLocale } from '../i18n/language';
 import type { WorkingHours } from '../types/api';
 
-export const workingHourChannels = [
-  { value: 'in_person', label: 'Presencial' },
-  { value: 'video', label: 'Videoconsulta' },
-  { value: 'chat', label: 'Chat espontáneo' },
-] as const;
+export const workingHourChannels = () => ([
+  { value: 'in_person', label: translate("Presencial") },
+  { value: 'video', label: translate("Videoconsulta") },
+  { value: 'chat', label: translate("Chat espontáneo") },
+] as const);
 
-export const workingDays = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+export const workingDays = () => ([translate("Lunes"), translate("Martes"), translate("Miércoles"), translate("Jueves"), translate("Viernes"), translate("Sábado"), translate("Domingo")]);
 export interface WorkingHoursGroup { key: string; rows: WorkingHours[]; row: WorkingHours; label: string }
 
 export function groupWorkingHours(rows: WorkingHours[]): WorkingHoursGroup[] {
@@ -18,7 +19,7 @@ export function groupWorkingHours(rows: WorkingHours[]): WorkingHoursGroup[] {
   return [...groups.entries()].map(([key, members]) => {
     const sorted = [...members].sort((a, b) => a.day_of_week - b.day_of_week || a.id.localeCompare(b.id));
     const row = sorted[0];
-    if (!row) throw new Error('Grupo de horarios vacío.');
-    return { key, rows: sorted, row, label: new Intl.ListFormat('es-ES', { type: 'conjunction' }).format(sorted.map(row => workingDays[row.day_of_week] ?? '')) };
+    if (!row) throw new Error(translate("Grupo de horarios vacío."));
+    return { key, rows: sorted, row, label: new Intl.ListFormat(appLocale(), { type: 'conjunction' }).format(sorted.map(row => workingDays()[row.day_of_week] ?? '')) };
   }).sort((a, b) => a.row.day_of_week - b.row.day_of_week || a.row.start_time.localeCompare(b.row.start_time));
 }

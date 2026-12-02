@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import { useEffect, useRef, useState } from 'react';
 import { chatSocketUrl, consultationError, getChatMessages, getChatRoom } from '../api/consultations';
 import { session } from '../api/session';
@@ -93,7 +94,7 @@ export function useConsultationChat(appointmentId: string, userId: string) {
         if (abort.signal.aborted) return;
         setLoading(false);
         const token = session.read()?.access_token;
-        if (!token) throw new Error('Inicia sesión para acceder al chat.');
+        if (!token) throw new Error(translate("Inicia sesión para acceder al chat."));
         currentSocket = new WebSocket(chatSocketUrl(appointmentId, token)); socket.current = currentSocket;
         currentSocket.onopen = () => {
           if (abort.signal.aborted) return;
@@ -118,21 +119,21 @@ export function useConsultationChat(appointmentId: string, userId: string) {
               clearTimeout(sent.timeout); pending.current = null; setSending(false); sent.resolve();
             }
           } else if (typeof value === 'object' && value !== null && 'type' in value && value.type === 'error') {
-            rejectPending('El servidor no aceptó el mensaje. Revisa el estado del chat antes de reenviar.');
-            setError('No se pudo enviar el mensaje. El chat puede estar fuera de plazo o haber cambiado de estado.');
+            rejectPending(translate("El servidor no aceptó el mensaje. Revisa el estado del chat antes de reenviar."));
+            setError(translate("No se pudo enviar el mensaje. El chat puede estar fuera de plazo o haber cambiado de estado."));
             void synchronize().catch(() => { /* Keep the existing visible error. */ });
           }
         };
         currentSocket.onclose = event => {
           if (abort.signal.aborted) return;
-          setConnected(false); rejectPending('Se perdió la conexión antes de confirmar el envío. Actualiza el chat antes de reenviar.');
-          if (event.code === 4403 || event.code === 4404) { setError('Ya no tienes acceso a este chat.'); return; }
+          setConnected(false); rejectPending(translate("Se perdió la conexión antes de confirmar el envío. Actualiza el chat antes de reenviar."));
+          if (event.code === 4403 || event.code === 4404) { setError(translate("Ya no tienes acceso a este chat.")); return; }
           if (attempts < 3) {
-            attempts += 1; setError('Conexión interrumpida. Reconectando…');
+            attempts += 1; setError(translate("Conexión interrumpida. Reconectando…"));
             reconnect = setTimeout(() => { void connect(); }, 1000 * 2 ** (attempts - 1));
-          } else setError('No se pudo recuperar la conexión. Pulsa Reintentar.');
+          } else setError(translate("No se pudo recuperar la conexión. Pulsa Reintentar."));
         };
-        currentSocket.onerror = () => { if (!abort.signal.aborted) setError('No se pudo conectar el chat. Comprueba la conexión con el servidor.'); };
+        currentSocket.onerror = () => { if (!abort.signal.aborted) setError(translate("No se pudo conectar el chat. Comprueba la conexión con el servidor.")); };
       } catch (reason: unknown) {
         if (!abort.signal.aborted) { setLoading(false); setError(consultationError(reason)); }
       }
@@ -142,23 +143,23 @@ export function useConsultationChat(appointmentId: string, userId: string) {
       abort.abort(); clearInterval(messageTimer); clearInterval(heartbeat); clearInterval(typingTimer); clearTimeout(reconnect);
       if (currentSocket) { currentSocket.onclose = null; currentSocket.onmessage = null; currentSocket.onopen = null; currentSocket.onerror = null; currentSocket.close(); }
       socket.current = null; canWrite.current = false;
-      rejectPending('Has salido del chat.');
+      rejectPending(translate("Has salido del chat."));
     };
   }, [appointmentId, userId, revision]);
 
   function send(content: string): Promise<void> {
     const text = content.trim();
-    if (!text || text.length > 2000) return Promise.reject(new Error('Escribe un mensaje de 1 a 2000 caracteres.'));
-    if (pending.current || !canWrite.current || socket.current?.readyState !== WebSocket.OPEN) return Promise.reject(new Error('El chat no está disponible para enviar en este momento.'));
+    if (!text || text.length > 2000) return Promise.reject(new Error(translate("Escribe un mensaje de 1 a 2000 caracteres.")));
+    if (pending.current || !canWrite.current || socket.current?.readyState !== WebSocket.OPEN) return Promise.reject(new Error(translate("El chat no está disponible para enviar en este momento.")));
     setSending(true);
     return new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
         pending.current = null; setSending(false);
-        reject(new Error('No se pudo confirmar el envío. Actualiza el chat antes de reenviar para evitar duplicados.'));
+        reject(new Error(translate("No se pudo confirmar el envío. Actualiza el chat antes de reenviar para evitar duplicados.")));
       }, 15000);
       pending.current = { content: text, resolve, reject, timeout };
       try { socket.current?.send(JSON.stringify({ type: 'message', content: text })); }
-      catch { clearTimeout(timeout); pending.current = null; setSending(false); reject(new Error('No se pudo enviar el mensaje.')); }
+      catch { clearTimeout(timeout); pending.current = null; setSending(false); reject(new Error(translate("No se pudo enviar el mensaje."))); }
     });
   }
   async function loadOlder() {

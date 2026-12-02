@@ -132,6 +132,13 @@ try {
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1050, deviceScaleFactor: 1, mobile: false });
   await command('Page.navigate', { url: testOrigin });
   await until(`document.querySelector('.hero-photo') && Array.from(document.images).every(img => img.complete && img.naturalWidth > 0)`);
+  assert.equal(await evaluate('document.documentElement.lang'), 'es');
+  await evaluate(`{ const picker = document.querySelector('.app-language-switch'); picker.value = 'en'; picker.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await until(`document.documentElement.lang === 'en' && document.querySelector('.header-login')?.textContent === 'Sign in'`);
+  await reloadUntil(`document.documentElement.lang === 'en' && document.querySelector('.app-language-switch')?.value === 'en'`);
+  await evaluate(`{ const picker = document.querySelector('.app-language-switch'); picker.value = 'es'; picker.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await until(`document.documentElement.lang === 'es' && document.querySelector('.header-login')?.textContent === 'Iniciar sesión'`);
+  results.push({ check: 'Spanish default, live English switch, and preference persists on reload' });
   const homepageLogo = await evaluate(`document.querySelector('.brand img').getAttribute('src')`);
   results.push({ check: 'desktop geometry and local assets', assets: await checkGeometry() });
   await screenshot('homepage-desktop');

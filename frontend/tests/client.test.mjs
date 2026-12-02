@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import path from 'node:path';
-import ts from 'typescript';
+import { compileTestModules } from './compile-test-modules.mjs';
 import { fixtureServer } from './fixture-server.mjs';
 
 test('Axios follows authentication and notification contracts', async (t) => {
@@ -12,17 +9,10 @@ test('Axios follows authentication and notification contracts', async (t) => {
   t.after(() => { delete globalThis.window; });
   const fixture = await fixtureServer();
   t.after(fixture.close);
-  const root = fileURLToPath(new URL('../', import.meta.url));
-  const output = path.join(root, 'test-results', 'client');
-  await mkdir(output, { recursive: true });
-  for (const name of ['client', 'session', 'auth', 'notifications', 'errors', 'admin', 'adminUserErrors', 'professional', 'professionalErrors', 'consultations', 'daily']) {
-    const source = (await readFile(path.join(root, 'src/api', `${name}.ts`), 'utf8'))
-      .replace('import.meta.env.VITE_API_BASE_URL', JSON.stringify(fixture.url));
-    const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText
-      .replace(/(from\s+['"])(\.[^'"]+)(['"])/g, '$1$2.js$3');
-    await writeFile(path.join(output, `${name}.js`), compiled);
-  }
-  const load = (name) => import(pathToFileURL(path.join(output, `${name}.js`)).href);
+  const names = ['client', 'session', 'auth', 'notifications', 'errors', 'admin', 'adminUserErrors', 'professional', 'professionalErrors', 'consultations', 'daily'];
+  const moduleUrl = await compileTestModules('client', names.map(name => 'api/' + name),
+    source => source.replace('import.meta.env.VITE_API_BASE_URL', JSON.stringify(fixture.url)));
+  const load = name => import(moduleUrl('api/' + name));
   const { api, publicApi } = await load('client');
   api.defaults.proxy = false; publicApi.defaults.proxy = false;
   const auth = await load('auth');
@@ -42,7 +32,7 @@ test('Axios follows authentication and notification contracts', async (t) => {
     assert.equal(tokens.token_type, 'bearer');
   });
   await t.test('browser storage restores the session after module reload', async () => {
-    const reloaded = await import(`${pathToFileURL(path.join(output, 'session.js')).href}?reload=1`);
+    const reloaded = await import(`${moduleUrl('api/session')}?reload=1`);
     assert.deepEqual(reloaded.session.read(), session.read());
     assert.equal(stored.size, 1);
   });

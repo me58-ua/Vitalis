@@ -1,3 +1,4 @@
+import { translate, localizedDateTime, appLocale } from '../i18n/language';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal } from './Modal';
 import { ProfilePhotoForm } from './ProfilePhotoForm';
@@ -9,12 +10,12 @@ import type { DocumentType } from '../api/documents';
 
 export function patientDate(value: string, timezone = 'Europe/Madrid') {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Fecha no disponible';
-  try { return new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(date); }
-  catch { return new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Madrid' }).format(date); }
+  if (Number.isNaN(date.getTime())) return translate("Fecha no disponible");
+  try { return localizedDateTime( { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(date); }
+  catch { return localizedDateTime( { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Madrid' }).format(date); }
 }
 export function PatientQueryFeedback({ loading, error, retry }: { loading: boolean; error: string; retry: () => void }) {
-  return <>{loading && <p role="status">Cargando…</p>}{error && <div className="error-state" role="alert"><p>{error}</p><button className="button secondary" onClick={retry}>Reintentar</button></div>}</>;
+  return <>{loading && <p role="status">{translate("Cargando…")}</p>}{error && <div className="error-state" role="alert"><p>{error}</p><button className="button secondary" onClick={retry}>{translate("Reintentar")}</button></div>}</>;
 }
 export function PatientHistoryDialog({ profile, initialModel, onClose }: { profile: PatientProfile; initialModel: string; onClose: () => void }) {
   const [model, setModel] = useState(initialModel);
@@ -22,14 +23,14 @@ export function PatientHistoryDialog({ profile, initialModel, onClose }: { profi
   const cursor = cursors.at(-1) ?? null;
   const load = useCallback((signal: AbortSignal) => getPatientRiskHistory(profile.id, model, cursor, signal), [profile.id, model, cursor]);
   const state = useAdminQuery(load);
-  return <Modal title="Historial de evaluaciones" onClose={onClose}><div className="patient-dialog-content">
-    <label>Evaluación<select value={model} onChange={event => { setModel(event.target.value); setCursors([null]); }}><option value="">Todas las evaluaciones</option>{Object.entries(riskNames).map(([key, name]) => <option value={key} key={key}>{name}</option>)}</select></label>
+  return <Modal title={translate("Historial de evaluaciones")} onClose={onClose}><div className="patient-dialog-content">
+    <label>{translate("Evaluación")}<select value={model} onChange={event => { setModel(event.target.value); setCursors([null]); }}><option value="">{translate("Todas las evaluaciones")}</option>{Object.entries(riskNames()).map(([key, name]) => <option value={key} key={key}>{name}</option>)}</select></label>
     <PatientQueryFeedback {...state} />
-    {state.data && (state.data.ai_consent_required ? <p>Necesitas activar el consentimiento de evaluación para consultar el historial.</p> : <>
-      {model && <p>Tendencia: {trendNames[state.data.trend] ?? 'No disponible'}</p>}
-      <p className="field-help">Estos son registros guardados. El resumen actual puede contener cálculos más recientes.</p>
-      {!state.data.snapshots.length ? <p>No hay evaluaciones guardadas para esta selección.</p> : <ul className="patient-record-list">{state.data.snapshots.map(item => <li key={item.id}><strong>{riskNames[item.model] ?? 'Evaluación adicional'}</strong><span>{riskValue(item.model, item.metric_value)}</span><time dateTime={item.computed_at}>{patientDate(item.computed_at, profile.timezone)}</time></li>)}</ul>}
-      <nav className="pagination" aria-label="Páginas del historial"><button disabled={cursors.length === 1} onClick={() => setCursors(previous => previous.slice(0, -1))}>Anterior</button><span>Página {cursors.length}</span><button disabled={!state.data.next_cursor} onClick={() => { const next = state.data?.next_cursor; if (next) setCursors(previous => [...previous, next]); }}>Siguiente</button></nav>
+    {state.data && (state.data.ai_consent_required ? <p>{translate("Necesitas activar el consentimiento de evaluación para consultar el historial.")}</p> : <>
+      {model && <p>{translate("Tendencia:")} {trendNames()[state.data.trend] ?? translate("No disponible")}</p>}
+      <p className="field-help">{translate("Estos son registros guardados. El resumen actual puede contener cálculos más recientes.")}</p>
+      {!state.data.snapshots.length ? <p>{translate("No hay evaluaciones guardadas para esta selección.")}</p> : <ul className="patient-record-list">{state.data.snapshots.map(item => <li key={item.id}><strong>{riskNames()[item.model] ?? translate("Evaluación adicional")}</strong><span>{riskValue(item.model, item.metric_value)}</span><time dateTime={item.computed_at}>{patientDate(item.computed_at, profile.timezone)}</time></li>)}</ul>}
+      <nav className="pagination" aria-label={translate("Páginas del historial")}><button disabled={cursors.length === 1} onClick={() => setCursors(previous => previous.slice(0, -1))}>{translate("Anterior")}</button><span>{translate("Página")} {cursors.length}</span><button disabled={!state.data.next_cursor} onClick={() => { const next = state.data?.next_cursor; if (next) setCursors(previous => [...previous, next]); }}>{translate("Siguiente")}</button></nav>
     </>)}
   </div></Modal>;
 }
@@ -37,14 +38,14 @@ export function PatientHabitsDialog({ onClose }: { onClose: () => void }) {
   const [page, setPage] = useState(1);
   const load = useCallback((signal: AbortSignal) => getPatientHabits(page, signal), [page]);
   const state = useAdminQuery(load);
-  const names: Record<string, string> = { sueno: 'Sueño', ejercicio: 'Ejercicio', dieta: 'Alimentación', tabaco: 'Tabaco' };
-  return <Modal title="Tus hábitos registrados" onClose={onClose}><div className="patient-dialog-content"><PatientQueryFeedback {...state} />
-    {state.data && <>{!state.data.habits.length ? <p>No hay hábitos registrados.</p> : <ul className="patient-record-list">{state.data.habits.map(item => <li key={item.id}><strong>{names[item.habit_type] ?? 'Hábito'}</strong><span>{item.value == null ? 'Sin valor numérico' : new Intl.NumberFormat('es-ES').format(item.value)} {item.unit}</span><time dateTime={item.date}>{item.date.split('-').reverse().join('/')}</time></li>)}</ul>}
-      <nav className="pagination" aria-label="Páginas de hábitos"><button disabled={page === 1} onClick={() => setPage(value => value - 1)}>Anterior</button><span>Página {page}</span><button disabled={page * state.data.page_size >= state.data.total} onClick={() => setPage(value => value + 1)}>Siguiente</button></nav></>}
+  const names: Record<string, string> = { sueno: translate("Sueño"), ejercicio: translate("Ejercicio"), dieta: translate("Alimentación"), tabaco: translate("Tabaco") };
+  return <Modal title={translate("Tus hábitos registrados")} onClose={onClose}><div className="patient-dialog-content"><PatientQueryFeedback {...state} />
+    {state.data && <>{!state.data.habits.length ? <p>{translate("No hay hábitos registrados.")}</p> : <ul className="patient-record-list">{state.data.habits.map(item => <li key={item.id}><strong>{names[item.habit_type] ?? translate("Hábito")}</strong><span>{item.value == null ? translate("Sin valor numérico") : new Intl.NumberFormat(appLocale()).format(item.value)} {item.unit}</span><time dateTime={item.date}>{item.date.split('-').reverse().join('/')}</time></li>)}</ul>}
+      <nav className="pagination" aria-label={translate("Páginas de hábitos")}><button disabled={page === 1} onClick={() => setPage(value => value - 1)}>{translate("Anterior")}</button><span>{translate("Página")} {page}</span><button disabled={page * state.data.page_size >= state.data.total} onClick={() => setPage(value => value + 1)}>{translate("Siguiente")}</button></nav></>}
   </div></Modal>;
 }
 export function PatientProfileDialog({ user, profile, onClose }: { user: User; profile: PatientProfile; onClose: () => void }) {
-  return <Modal title="Tu perfil" onClose={onClose}><ProfilePhotoForm /><dl className="patient-profile-details"><dt>Nombre</dt><dd>{user.name}</dd><dt>Correo electrónico</dt><dd>{user.email}</dd><dt>Altura</dt><dd>{profile.height_cm == null ? 'Sin registrar' : `${profile.height_cm} cm`}</dd><dt>Peso</dt><dd>{profile.weight_kg == null ? 'Sin registrar' : `${profile.weight_kg} kg`}</dd><dt>Zona horaria</dt><dd>{profile.timezone}</dd></dl></Modal>;
+  return <Modal title={translate("Tu perfil")} onClose={onClose}><ProfilePhotoForm /><dl className="patient-profile-details"><dt>{translate("Nombre")}</dt><dd>{user.name}</dd><dt>{translate("Correo electrónico")}</dt><dd>{user.email}</dd><dt>{translate("Altura")}</dt><dd>{profile.height_cm == null ? translate("Sin registrar") : `${profile.height_cm} cm`}</dd><dt>{translate("Peso")}</dt><dd>{profile.weight_kg == null ? translate("Sin registrar") : `${profile.weight_kg} kg`}</dd><dt>{translate("Zona horaria")}</dt><dd>{profile.timezone}</dd></dl></Modal>;
 }
 export function PatientUploadDialog({ onClose }: { onClose: () => void }) {
   const [tipo, setTipo] = useState<DocumentType>('informe');
@@ -62,10 +63,10 @@ export function PatientUploadDialog({ onClose }: { onClose: () => void }) {
     catch (failure: unknown) { if (!controller.signal.aborted) setError(patientUploadError(failure)); }
     finally { if (!controller.signal.aborted) { flight.current = null; setBusy(false); } }
   }
-  return <Modal title="Subir documento de salud" onClose={onClose} busy={busy}>{success ? <div className="patient-dialog-content"><p role="status">Documento subido correctamente. Puedes encontrarlo en la búsqueda de documentos.</p><button className="button primary" onClick={onClose}>Cerrar</button></div> : <form className="patient-dialog-content" onSubmit={event => { void submit(event); }}>
-    <label>Tipo de documento<select value={tipo} disabled={busy} onChange={event => { const value = event.target.value; if (value === 'informe' || value === 'analitica' || value === 'otro') setTipo(value); }}><option value="informe">Informe</option><option value="analitica">Analítica</option><option value="otro">Otro</option></select></label>
-    <label>Archivo (PDF, JPEG o PNG)<input type="file" accept="application/pdf,image/jpeg,image/png" required disabled={busy} onChange={event => setFile(event.target.files?.[0] ?? null)} /></label>
-    <label>Descripción (opcional)<textarea value={description} disabled={busy} onChange={event => setDescription(event.target.value)} /></label>
-    {error && <p className="error-state" role="alert">{error}</p>}<button className="button primary" type="submit" disabled={busy || !file}>{busy ? 'Subiendo…' : 'Subir documento'}</button>
+  return <Modal title={translate("Subir documento de salud")} onClose={onClose} busy={busy}>{success ? <div className="patient-dialog-content"><p role="status">{translate("Documento subido correctamente. Puedes encontrarlo en la búsqueda de documentos.")}</p><button className="button primary" onClick={onClose}>{translate("Cerrar")}</button></div> : <form className="patient-dialog-content" onSubmit={event => { void submit(event); }}>
+    <label>{translate("Tipo de documento")}<select value={tipo} disabled={busy} onChange={event => { const value = event.target.value; if (value === 'informe' || value === 'analitica' || value === 'otro') setTipo(value); }}><option value="informe">{translate("Informe")}</option><option value="analitica">{translate("Analítica")}</option><option value="otro">{translate("Otro")}</option></select></label>
+    <label>{translate("Archivo (PDF, JPEG o PNG)")}<input type="file" accept="application/pdf,image/jpeg,image/png" required disabled={busy} onChange={event => setFile(event.target.files?.[0] ?? null)} /></label>
+    <label>{translate("Descripción (opcional)")}<textarea value={description} disabled={busy} onChange={event => setDescription(event.target.value)} /></label>
+    {error && <p className="error-state" role="alert">{error}</p>}<button className="button primary" type="submit" disabled={busy || !file}>{busy ? translate("Subiendo…") : translate("Subir documento")}</button>
   </form>}</Modal>;
 }

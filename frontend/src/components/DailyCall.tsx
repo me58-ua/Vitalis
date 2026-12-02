@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../i18n/language';
 import { useEffect, useRef, useState } from 'react';
 import { loadDaily, type DailyFrame } from '../api/daily';
 import type { VideoJoin } from '../types/api';
@@ -10,6 +11,8 @@ export function DailyCall({ access, onJoined, onClosed }: {
 }) {
   const parent = useRef<HTMLDivElement>(null);
   const frame = useRef<DailyFrame | null>(null);
+  const language = useLanguage();
+  const frameLanguage = useRef(language);
   const intentionalExit = useRef(false);
   const [joinedAt, setJoinedAt] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -44,7 +47,7 @@ export function DailyCall({ access, onJoined, onClosed }: {
         if (disposed || closed) return;
         closed = true;
         if (!joined && !intentionalExit.current) {
-          setError(previous => previous || 'Daily ha cerrado la sala antes de que pudieras unirte. Vuelve a preparar la llamada y comprueba los permisos de cámara y micrófono.');
+          setError(previous => previous || translate("Daily ha cerrado la sala antes de que pudieras unirte. Vuelve a preparar la llamada y comprueba los permisos de cámara y micrófono."));
           return;
         }
         onClosed(intentionalExit.current);
@@ -52,15 +55,15 @@ export function DailyCall({ access, onJoined, onClosed }: {
       call.on('error', event => {
         if (disposed) return;
         setError(event.errorMsg === 'account-missing-payment-method'
-          ? 'Daily requiere un método de pago en la cuenta que aloja la videollamada. Contacta con el administrador de Vitalis.'
-          : 'Daily ha informado de un problema de conexión.');
+          ? translate("Daily requiere un método de pago en la cuenta que aloja la videollamada. Contacta con el administrador de Vitalis.")
+          : translate("Daily ha informado de un problema de conexión."));
       });
       call.on('camera-error', () => {
-        if (!disposed) setError('Comprueba los permisos de cámara y micrófono del navegador.');
+        if (!disposed) setError(translate("Comprueba los permisos de cámara y micrófono del navegador."));
       });
-      await call.join({ url: access.room_url, token: access.token, lang: 'es' });
+      await call.join({ url: access.room_url, token: access.token, lang: frameLanguage.current });
     }).catch(() => {
-      if (!disposed) setError(previous => previous || 'No se pudo conectar con Daily. Comprueba la conexión y vuelve a intentarlo.');
+      if (!disposed) setError(previous => previous || translate("No se pudo conectar con Daily. Comprueba la conexión y vuelve a intentarlo."));
     });
     return () => {
       disposed = true;
@@ -80,18 +83,18 @@ export function DailyCall({ access, onJoined, onClosed }: {
     intentionalExit.current = true;
     void call.leave().catch(() => {
       intentionalExit.current = false;
-      setError('No se pudo terminar la llamada. Vuelve a intentarlo.');
+      setError(translate("No se pudo terminar la llamada. Vuelve a intentarlo."));
     });
   }
 
   const minutes = String(Math.floor(elapsed / 60)).padStart(2, '0');
   const seconds = String(elapsed % 60).padStart(2, '0');
-  return <section className="daily-call" aria-label="Videollamada">
+  return <section className="daily-call" aria-label={translate("Videollamada")}>
     <div className="daily-toolbar">
-      <div className="daily-status" role="status">{joinedAt === null ? 'Comprueba tus dispositivos y pulsa Unirse dentro de la sala de Daily.' : `En llamada · ${minutes}:${seconds}`}</div>
-      <button type="button" className="daily-hangup" onClick={leave}><img src={hangup} alt="" />{joinedAt === null ? 'Volver' : 'Terminar mi llamada'}</button>
+      <div className="daily-status" role="status">{joinedAt === null ? translate("Comprueba tus dispositivos y pulsa Unirse dentro de la sala de Daily.") : `${translate("En llamada ·")} ${minutes}:${seconds}`}</div>
+      <button type="button" className="daily-hangup" onClick={leave}><img src={hangup} alt="" />{joinedAt === null ? translate("Volver") : translate("Terminar mi llamada")}</button>
     </div>
     <div ref={parent} className="daily-mount" />
-    {error && <div className="daily-error" role="alert"><p>{error}</p><button type="button" className="button secondary" onClick={() => onClosed(false)}>Volver a preparar la llamada</button></div>}
+    {error && <div className="daily-error" role="alert"><p>{error}</p><button type="button" className="button secondary" onClick={() => onClosed(false)}>{translate("Volver a preparar la llamada")}</button></div>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import { useRef, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { useAuth } from '../auth/AuthContext';
@@ -21,7 +22,7 @@ export function ProfilePhotoForm() {
     const file = data.get('file');
     if (!(file instanceof File) || !file.size) return;
     setSaved(false);
-    if (file.size > 5 * 1024 * 1024) { setError('La foto debe pesar como máximo 5 MB.'); return; }
+    if (file.size > 5 * 1024 * 1024) { setError(translate("La foto debe pesar como máximo 5 MB.")); return; }
     pending.current = true;
     setBusy(true);
     setError('');
@@ -32,8 +33,8 @@ export function ProfilePhotoForm() {
       setSaved(true);
     } catch (failure) {
       const status = axios.isAxiosError(failure) ? failure.response?.status : undefined;
-      setError(status === 413 ? 'La foto supera el tamaño permitido.'
-        : status === 422 ? 'Selecciona una imagen JPEG, PNG o WebP válida.' : errorMessage(failure));
+      setError(status === 413 ? translate("La foto supera el tamaño permitido.")
+        : status === 422 ? translate("Selecciona una imagen JPEG, PNG o WebP válida.") : errorMessage(failure));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -42,9 +43,9 @@ export function ProfilePhotoForm() {
 
   return <form className="profile-photo-form" aria-busy={busy} onSubmit={submit}>
     <UserAvatar name={user.name} photoUrl={user.photo_url} />
-    <label>Foto de perfil <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required disabled={busy} /></label>
-    <button className="button secondary" type="submit" disabled={busy}>{busy ? 'Subiendo…' : 'Guardar foto'}</button>
-    {saved && <p role="status">Foto de perfil actualizada.</p>}
+    <label>{translate("Foto de perfil")} <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required disabled={busy} /></label>
+    <button className="button secondary" type="submit" disabled={busy}>{busy ? translate("Subiendo…") : translate("Guardar foto")}</button>
+    {saved && <p role="status">{translate("Foto de perfil actualizada.")}</p>}
     {error && <p role="alert" className="error-state">{error}</p>}
   </form>;
 }

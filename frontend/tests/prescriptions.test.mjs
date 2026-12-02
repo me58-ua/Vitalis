@@ -1,17 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import path from 'node:path';
-import ts from 'typescript';
-
-const root = fileURLToPath(new URL('../', import.meta.url));
-const output = path.join(root, 'test-results', 'prescriptions');
-await mkdir(output, { recursive: true });
-const source = await readFile(path.join(root, 'src/utils/prescriptions.ts'), 'utf8');
-const modulePath = path.join(output, 'prescriptions.mjs');
-await writeFile(modulePath, ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText);
-const { calendarToday, prescriptionValidity, prescriptionDate } = await import(pathToFileURL(modulePath).href);
+import { compileTestModules } from './compile-test-modules.mjs';
+const url = await compileTestModules('prescriptions', ['utils/prescriptions']);
+const { calendarToday, prescriptionValidity, prescriptionDate } = await import(url('utils/prescriptions'));
 
 test('expiry stays valid through the expiry date and warns within seven calendar days', () => {
   const item = { fecha_emision: '2026-03-01', fecha_caducidad: '2026-03-30' };

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import axios from 'axios';
 import { api, publicApi } from './client';
 import { errorMessage } from './errors';
@@ -28,12 +29,12 @@ export async function bookPatientAppointment(data: Schemas['PatientAppointmentCr
 export function bookingError(error: unknown) {
   if (axios.isAxiosError<{ detail?: unknown }>(error)) {
     const detail = error.response?.data?.detail;
-    if (detail === 'OUTSIDE_WORKING_HOURS') return 'El horario seleccionado está fuera de la jornada del profesional. Elige otro horario.';
+    if (detail === 'OUTSIDE_WORKING_HOURS') return translate("El horario seleccionado está fuera de la jornada del profesional. Elige otro horario.");
     if (error.response?.status === 409 || detail === 'Selected time is not an available slot') {
-      return 'El horario seleccionado ya no está disponible. Elige otro horario.';
+      return translate("El horario seleccionado ya no está disponible. Elige otro horario.");
     }
-    if (detail === 'Professional is not accepting new patients') return 'El profesional ya no acepta nuevos pacientes.';
-    if (detail === 'Teleconsultation is not enabled') return 'El profesional no ofrece videoconsultas.';
+    if (detail === 'Professional is not accepting new patients') return translate("El profesional ya no acepta nuevos pacientes.");
+    if (detail === 'Teleconsultation is not enabled') return translate("El profesional no ofrece videoconsultas.");
   }
   return errorMessage(error);
 }

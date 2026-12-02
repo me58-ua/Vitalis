@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/language';
 import { useCallback, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { getBookingProfessionals, type DirectoryQuery } from '../../api/patientBooking';
@@ -27,13 +28,13 @@ export function DoctorSelectionPage() {
 
   return <main id="contenido" className="patient-booking">
     <header className="booking-heading">
-      <div><h1>Equipo médico y especialistas</h1><p>Encuentra a un profesional por nombre o especialidad.</p></div>
-      <Link className="button secondary" to="/patientPanel/misCitas">Mis próximas citas</Link>
+      <div><h1>{translate("Equipo médico y especialistas")}</h1><p>{translate("Encuentra a un profesional por nombre o especialidad.")}</p></div>
+      <Link className="button secondary" to="/patientPanel/misCitas">{translate("Mis próximas citas")}</Link>
     </header>
-    <form className="booking-panel booking-search" onSubmit={search} aria-label="Buscar profesionales">
-      <label>Profesional<input name="name" type="search" maxLength={100} placeholder="Nombre del profesional" /></label>
-      <label>Especialidad<input name="specialty" type="search" maxLength={150} placeholder="Nombre de la especialidad" /></label>
-      <label>Modalidad<select name="modality" value={modality} onChange={event => {
+    <form className="booking-panel booking-search" onSubmit={search} aria-label={translate("Buscar profesionales")}>
+      <label>{translate("Profesional")}<input name="name" type="search" maxLength={100} placeholder={translate("Nombre del profesional")} /></label>
+      <label>{translate("Especialidad")}<input name="specialty" type="search" maxLength={150} placeholder={translate("Nombre de la especialidad")} /></label>
+      <label>{translate("Modalidad")}<select name="modality" value={modality} onChange={event => {
         const value = event.currentTarget.value;
         setQuery(previous => ({
           ...previous,
@@ -41,39 +42,39 @@ export function DoctorSelectionPage() {
           appointment_type: value === 'in_person' || value === 'video' ? value : undefined,
         }));
       }}>
-        <option value="">Todas las modalidades</option>
-        <option value="in_person">Presencial</option>
-        <option value="video">Videoconsulta</option>
+        <option value="">{translate("Todas las modalidades")}</option>
+        <option value="in_person">{translate("Presencial")}</option>
+        <option value="video">{translate("Videoconsulta")}</option>
       </select></label>
-      <button className="button primary" type="submit">Buscar</button>
+      <button className="button primary" type="submit">{translate("Buscar")}</button>
     </form>
-    {state.loading && <p role="status">Buscando profesionales…</p>}
-    {state.error && <div className="error-state" role="alert"><p>{state.error}</p><button className="button secondary" onClick={state.retry}>Reintentar</button></div>}
-    {result && (result.total === 0 ? <p>No hay profesionales que coincidan con la búsqueda.</p> : <>
+    {state.loading && <p role="status">{translate("Buscando profesionales…")}</p>}
+    {state.error && <div className="error-state" role="alert"><p>{state.error}</p><button className="button secondary" onClick={state.retry}>{translate("Reintentar")}</button></div>}
+    {result && (result.total === 0 ? <p>{translate("No hay profesionales que coincidan con la búsqueda.")}</p> : <>
       <p role="status">{result.total} {result.total === 1 ? 'profesional' : 'profesionales'}</p>
       <ul className="booking-doctors">
         {result.professionals.map(professional => <li className="booking-panel" key={professional.id}>
           <div className="booking-doctor-title">
             <UserAvatar name={professional.name} photoUrl={professional.photo_url} />
-            <div><h2>{professional.name}</h2><p>{professional.specialty} · Col. {professional.license_number}</p></div>
+            <div><h2>{professional.name}</h2><p>{professional.specialty} {translate("· Col.")} {professional.license_number}</p></div>
           </div>
           {professional.bio && <p>{professional.bio}</p>}
           <ul className="booking-tags">
-            {professional.appointment_modalities.includes('in_person') && <li>Presencial</li>}
-            {professional.appointment_modalities.includes('video') && <li>Videoconsulta</li>}
+            {professional.appointment_modalities.includes('in_person') && <li>{translate("Presencial")}</li>}
+            {professional.appointment_modalities.includes('video') && <li>{translate("Videoconsulta")}</li>}
             {professional.languages?.map(language => <li key={language}>{language}</li>)}
           </ul>
           {professional.is_accepting_new_patients
             ? professional.appointment_modalities.length > 0
-              ? <Link className="button primary" to={`${doctorSelectionPath}/${encodeURIComponent(professional.id)}/reservar${modality ? `?modalidad=${modality}` : ''}`} aria-label={`Reservar cita con ${professional.name}`}>Reservar cita</Link>
-              : <p>No ofrece citas programadas.</p>
-            : <p>No acepta nuevos pacientes.</p>}
+              ? <Link className="button primary" to={`${doctorSelectionPath}/${encodeURIComponent(professional.id)}/reservar${modality ? `?modalidad=${modality}` : ''}`} aria-label={`${translate("Reservar cita con")} ${professional.name}`}>{translate("Reservar cita")}</Link>
+              : <p>{translate("No ofrece citas programadas.")}</p>
+            : <p>{translate("No acepta nuevos pacientes.")}</p>}
         </li>)}
       </ul>
-      {result.total > result.page_size && <nav className="booking-pagination" aria-label="Páginas de profesionales">
-        <button className="button secondary" disabled={result.page <= 1} onClick={() => setQuery({ ...query, page: result.page - 1 })}>Anterior</button>
-        <span>Página {result.page} de {Math.ceil(result.total / result.page_size)}</span>
-        <button className="button secondary" disabled={result.page * result.page_size >= result.total} onClick={() => setQuery({ ...query, page: result.page + 1 })}>Siguiente</button>
+      {result.total > result.page_size && <nav className="booking-pagination" aria-label={translate("Páginas de profesionales")}>
+        <button className="button secondary" disabled={result.page <= 1} onClick={() => setQuery({ ...query, page: result.page - 1 })}>{translate("Anterior")}</button>
+        <span>{translate("Página")} {result.page} {translate("de")} {Math.ceil(result.total / result.page_size)}</span>
+        <button className="button secondary" disabled={result.page * result.page_size >= result.total} onClick={() => setQuery({ ...query, page: result.page + 1 })}>{translate("Siguiente")}</button>
       </nav>}
     </>)}
   </main>;

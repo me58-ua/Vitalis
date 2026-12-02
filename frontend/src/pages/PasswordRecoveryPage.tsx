@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import { useRef, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -26,7 +27,7 @@ export function PasswordRecoveryPage({ mode }: { mode: 'request' | 'reset' }) {
     const data = new FormData(event.currentTarget);
     const password = String(data.get('password') ?? '');
     if (!requesting && password !== data.get('confirmation')) {
-      setError('Las contraseñas no coinciden.');
+      setError(translate("Las contraseñas no coinciden."));
       return;
     }
     pending.current = true;
@@ -48,25 +49,25 @@ export function PasswordRecoveryPage({ mode }: { mode: 'request' | 'reset' }) {
     }
   }
 
-  return <><HomePage /><Modal title={requesting ? 'Recuperar contraseña' : 'Restablecer contraseña'} onClose={() => navigate('/login', { replace: true })} busy={busy}>
+  return <><HomePage /><Modal title={requesting ? translate("Recuperar contraseña") : translate("Restablecer contraseña")} onClose={() => navigate('/login', { replace: true })} busy={busy}>
     <div className="login-card">
       {done ? <p role="status">{requesting
-        ? 'Si el correo corresponde a una cuenta activa, recibirás un enlace de recuperación. Revisa también la carpeta de correo no deseado.'
-        : 'Tu contraseña se ha actualizado. Ya puedes iniciar sesión con la nueva contraseña.'}</p>
+        ? translate("Si el correo corresponde a una cuenta activa, recibirás un enlace de recuperación. Revisa también la carpeta de correo no deseado.")
+        : translate("Tu contraseña se ha actualizado. Ya puedes iniciar sesión con la nueva contraseña.")}</p>
         : formAvailable ? <form onSubmit={event => { void submit(event); }} aria-busy={busy}>
           <fieldset disabled={busy || !apiConfigured}>
-            {requesting ? <><label htmlFor="recovery-email">Correo electrónico</label>
+            {requesting ? <><label htmlFor="recovery-email">{translate("Correo electrónico")}</label>
               <div className="login-input"><input id="recovery-email" name="email" type="email" autoComplete="email" maxLength={320} required /></div></>
-              : <><label htmlFor="recovery-password">Nueva contraseña</label>
+              : <><label htmlFor="recovery-password">{translate("Nueva contraseña")}</label>
                 <div className="login-input"><input id="recovery-password" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required /></div>
-                <label htmlFor="recovery-confirmation">Repite la nueva contraseña</label>
+                <label htmlFor="recovery-confirmation">{translate("Repite la nueva contraseña")}</label>
                 <div className="login-input"><input id="recovery-confirmation" name="confirmation" type="password" autoComplete="new-password" minLength={8} maxLength={128} required /></div></>}
-            <button className="button primary login-submit" type="submit">{busy ? 'Enviando…' : requesting ? 'Enviar enlace' : 'Guardar nueva contraseña'}</button>
+            <button className="button primary login-submit" type="submit">{busy ? translate("Enviando…") : requesting ? translate("Enviar enlace") : translate("Guardar nueva contraseña")}</button>
           </fieldset>
           {error && <p className="error-state" role="alert">{error}</p>}
-          {!apiConfigured && <p className="error-state" role="alert">La conexión con el servidor no está configurada.</p>}
-        </form> : <><p className="error-state" role="alert">El enlace de recuperación no es válido o ha caducado.</p><Link to="/forgot-password">Solicitar otro enlace</Link></>}
-      <Link to="/login" className="login-back">Volver a iniciar sesión</Link>
+          {!apiConfigured && <p className="error-state" role="alert">{translate("La conexión con el servidor no está configurada.")}</p>}
+        </form> : <><p className="error-state" role="alert">{translate("El enlace de recuperación no es válido o ha caducado.")}</p><Link to="/forgot-password">{translate("Solicitar otro enlace")}</Link></>}
+      <Link to="/login" className="login-back">{translate("Volver a iniciar sesión")}</Link>
     </div>
   </Modal></>;
 }

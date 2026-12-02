@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { professionalFollowUpPath } from '../api/appointmentFollowUp';
@@ -34,7 +35,7 @@ export function CompleteInPersonAppointment({ appointmentId, professionalId, bus
 
   return <>
     <button className="button primary" type="button" disabled={busy} onClick={() => { void complete(); }}>
-      Finalizar cita y abrir seguimiento
+      {translate("Finalizar cita y abrir seguimiento")}
     </button>
     {error && <p className="error-state" role="alert">{error}</p>}
   </>;

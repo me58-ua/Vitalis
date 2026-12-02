@@ -1,3 +1,4 @@
+import { translate, localizedDateTime } from '../i18n/language';
 export type Validity = 'valid' | 'soon' | 'expired' | 'unknown' | 'future';
 
 // Calendar dates are compared as days, independently of DST and browser timezone.
@@ -10,15 +11,15 @@ export function calendarToday(now = new Date(), timezone = 'Europe/Madrid') {
 }
 
 export function prescriptionValidity(item: { fecha_emision?: string | null; fecha_caducidad?: string | null }, today: string): { status: Validity; label: string } {
-  if (item.fecha_emision && item.fecha_emision > today) return { status: 'future', label: 'Aún no vigente' };
-  if (!item.fecha_caducidad) return { status: 'unknown', label: 'Vigencia no indicada' };
+  if (item.fecha_emision && item.fecha_emision > today) return { status: 'future', label: translate("Aún no vigente") };
+  if (!item.fecha_caducidad) return { status: 'unknown', label: translate("Vigencia no indicada") };
   const remaining = Math.round((Date.parse(`${item.fecha_caducidad}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
-  if (remaining < 0) return { status: 'expired', label: 'Vencida' };
-  if (remaining <= 7) return { status: 'soon', label: remaining === 0 ? 'Vence hoy' : remaining === 1 ? 'Expira en 1 día' : `Expira en ${remaining} días` };
+  if (remaining < 0) return { status: 'expired', label: translate("Vencida") };
+  if (remaining <= 7) return { status: 'soon', label: remaining === 0 ? translate("Vence hoy") : remaining === 1 ? translate("Expira en 1 día") : `${translate("Expira en")} ${remaining} ${translate("días")}` };
   return { status: 'valid', label: 'Vigente' };
 }
 
 export function prescriptionDate(value: string | null | undefined) {
-  if (!value) return 'No indicada';
-  return new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
+  if (!value) return translate("No indicada");
+  return localizedDateTime( { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
 }
