@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AuthContext } from './AuthContext';
@@ -72,8 +73,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (generation === session.generation()) setUser(account);
   }
   return <AuthContext.Provider value={{ user, busy, logoutError, signIn, logout, refreshUser }}>
-    {initializing ? <main className="section-container"><p role="status">Restaurando sesión…</p></main>
-      : restoreError ? <main className="section-container"><h1>No se pudo restaurar la sesión</h1><p className="error-state" role="alert">{restoreError}</p><button className="button primary" onClick={() => { setRestoreError(''); setInitializing(true); setRestoreRevision(value => value + 1); }}>Reintentar</button><button className="button secondary" onClick={() => { session.replace(null); setUser(null); setRestoreError(''); navigate('/login', { replace: true }); }}>Ir a iniciar sesión</button></main>
+    {initializing ? <main className="section-container"><p role="status">{translate("Restaurando sesión…")}</p></main>
+      : restoreError ? <main className="section-container"><h1>{translate("No se pudo restaurar la sesión")}</h1><p className="error-state" role="alert">{restoreError}</p><button className="button primary" onClick={() => { setRestoreError(''); setInitializing(true); setRestoreRevision(value => value + 1); }}>{translate("Reintentar")}</button><button className="button secondary" onClick={() => { session.replace(null); setUser(null); setRestoreError(''); navigate('/login', { replace: true }); }}>{translate("Ir a iniciar sesión")}</button></main>
       : children}
   </AuthContext.Provider>;
 }

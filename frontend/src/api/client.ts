@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { session } from './session';
 import type { Tokens } from '../types/api';
@@ -8,7 +9,7 @@ export const publicApi = axios.create({ baseURL, timeout: 15000 });
 export const api = axios.create({ baseURL, timeout: 15000 });
 
 function requireConfiguration(config: InternalAxiosRequestConfig) {
-  if (!apiConfigured) throw new Error('VITE_API_BASE_URL no está configurada.');
+  if (!apiConfigured) throw new Error(translate("VITE_API_BASE_URL no está configurada."));
   return config;
 }
 publicApi.interceptors.request.use(requireConfiguration);
@@ -21,7 +22,7 @@ interface SessionRequest extends InternalAxiosRequestConfig {
 api.interceptors.request.use((config: SessionRequest) => {
   requireConfiguration(config);
   const current = session.read();
-  if (!current) throw new Error('No hay una sesión activa.');
+  if (!current) throw new Error(translate("No hay una sesión activa."));
   config.headers.set('Authorization', `Bearer ${current.access_token}`);
   config.sessionGeneration = session.generation();
   return config;
@@ -32,11 +33,11 @@ let refreshFlight: { generation: number; promise: Promise<Tokens> } | null = nul
 async function refreshTokens(): Promise<Tokens> {
   const current = session.read();
   const generation = session.generation();
-  if (!current) throw new Error('No hay una sesión activa.');
+  if (!current) throw new Error(translate("No hay una sesión activa."));
   if (refreshFlight?.generation === generation) return refreshFlight.promise;
   const promise = publicApi.post<Tokens>('/auth/refresh', { refresh_token: current.refresh_token })
     .then(({ data }) => {
-      if (generation !== session.generation()) throw new Error('La sesión ha cambiado.');
+      if (generation !== session.generation()) throw new Error(translate("La sesión ha cambiado."));
       session.rotate(data);
       return data;
     })
@@ -52,7 +53,7 @@ async function refreshTokens(): Promise<Tokens> {
 api.interceptors.response.use(
   (response) => {
     const config: SessionRequest = response.config;
-    if (config.sessionGeneration !== session.generation()) throw new Error('La sesión ha cambiado.');
+    if (config.sessionGeneration !== session.generation()) throw new Error(translate("La sesión ha cambiado."));
     return response;
   },
   async (error: unknown) => {

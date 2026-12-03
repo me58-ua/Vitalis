@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import { api } from './client';
 import type { WorkingHours, WorkingHoursCreate, WorkingHoursUpdate } from '../types/api';
 import type { WorkingHoursBatch } from '../types/api';
@@ -47,12 +48,12 @@ export async function getProfessionalWeek(fromDate: string, toDate: string, sign
     const before = appointments.size;
     for (const item of result.appointments) {
       if (!Number.isFinite(Date.parse(item.start_time)) || !Number.isFinite(Date.parse(item.end_time)) || Date.parse(item.end_time) <= Date.parse(item.start_time)) {
-        throw new Error('Las fechas de una cita no son válidas.');
+        throw new Error(translate("Las fechas de una cita no son válidas."));
       }
       appointments.set(item.id, item);
     }
     if (appointments.size >= result.total) return [...appointments.values()];
-    if (appointments.size === before) throw new Error('No se pudo cargar la semana completa.');
+    if (appointments.size === before) throw new Error(translate("No se pudo cargar la semana completa."));
   }
 }
 
@@ -89,7 +90,7 @@ export async function getAppointmentPrescription(professionalId: string, patient
     if (found) return found;
     loaded += result.prescriptions.length;
     if (loaded >= result.total) return null;
-    if (result.prescriptions.length === 0) throw new Error('No se pudieron recuperar todas las recetas.');
+    if (result.prescriptions.length === 0) throw new Error(translate("No se pudieron recuperar todas las recetas."));
   }
 }
 

@@ -34,6 +34,20 @@ img { display: block; }
 .main-nav { display: flex; gap: 24px; font-size: 14px; }
 .main-nav a { text-decoration: none; color: var(--muted); }
 .header-tools { margin-left: auto; display: flex; gap: 16px; align-items: center; }
+.app-language-switch {
+  max-width: 100%;
+  padding: .4rem .5rem;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  background: #fff;
+  color: #003527;
+  font: inherit;
+}
+.register-language {
+  display: flex;
+  justify-content: flex-end;
+  padding: .75rem 1rem;
+}
 .search-unavailable { display: flex; align-items: center; gap: 8px; border-radius: 50px; padding: 10px 16px; background: var(--surface); color: #626c74; font-size: 12px; }
 .search-unavailable img { flex-shrink: 0; }
 .search-trigger { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border: 0; background: var(--surface); color: var(--green); border-radius: 40px; font-size: 12px; min-height: 40px; }

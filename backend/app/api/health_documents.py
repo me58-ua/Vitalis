@@ -3,7 +3,6 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
-from fastapi.responses import FileResponse
 
 from app.api.deps import (
     get_appointment_repository,
@@ -100,8 +99,10 @@ def list_my_health_documents(current_user: CurrentPatient, documents: Documents,
 @router.get("/patients/me/health/documents/{document_id}")
 def download_my_health_document(document_id: UUID, current_user: CurrentPatient, documents: Documents, profiles: Profiles, appointments: Appointments, storage: Storage):
     try:
-        document, path = _service(documents, profiles, appointments, storage).download_for_patient(document_id, current_user)
-        return FileResponse(path, filename=Path(document.file_url).name)
+        document = _service(documents, profiles, appointments, storage).download_for_patient(document_id, current_user)
+        return storage.download(document.file_url, Path(document.file_url).name, headers={"Cache-Control": "no-store"})
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail="Health document file not found") from error
     except HealthDocumentAccessError as error:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
     except HealthDocumentNotFoundError as error:
@@ -127,10 +128,12 @@ def download_patient_health_document(professional_id: UUID, patient_id: UUID, do
     if professional_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PROFESSIONAL_IDENTITY_MISMATCH")
     try:
-        document, path = _service(documents, profiles, appointments, storage).download_for_professional(
+        document = _service(documents, profiles, appointments, storage).download_for_professional(
             document_id, patient_id, current_user.id
         )
-        return FileResponse(path, filename=Path(document.file_url).name, headers={"Cache-Control": "no-store"})
+        return storage.download(document.file_url, Path(document.file_url).name, headers={"Cache-Control": "no-store"})
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail="Health document file not found") from error
     except HealthDocumentAccessError as error:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
     except HealthDocumentNotFoundError as error:

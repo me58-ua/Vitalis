@@ -1,3 +1,5 @@
+import { translate } from './i18n/language';
+import { useLanguage } from './i18n/language';
 import { BrowserRouter, Link, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
 import { PatientDashboardLayout } from './layouts/PatientDashboardLayout';
 import { AuthProvider } from './auth/AuthProvider';
@@ -44,6 +46,7 @@ function PatientAppointmentLayout() {
 }
 
 export function App() {
+  useLanguage();
   return <BrowserRouter><AuthProvider><Routes>
   <Route element={<RequireRole role="patient" />}><Route element={<PatientAppointmentLayout />}>
     <Route path={doctorSelectionPath} element={<DoctorSelectionPage />} />
@@ -60,7 +63,7 @@ export function App() {
     <Route element={<RequireRole role="patient" />}>
       <Route path="/patientPanel/videoconsulta/:appointmentId" element={<VideoConsultationPage />} />
     </Route>
-    <Route path="*" element={<main id="contenido" className="not-found section-container"><h1>Página no disponible</h1><Link to="/">Volver al inicio</Link></main>} />
+    <Route path="*" element={<main id="contenido" className="not-found section-container"><h1>{translate("Página no disponible")}</h1><Link to="/">{translate("Volver al inicio")}</Link></main>} />
   </Route><Route element={<RequireRole role="patient" />}><Route path="/patientPanel" element={<PatientPanelPage />} /><Route path="/patientPanel/onboarding" element={<PatientOnboardingPage />} /><Route path="/patientPanel/onboarding/listo" element={<PatientOnboardingCompletePage />} /><Route path="/patientPanel/perfilSalud" element={<PatientHealthProfilePage />} /><Route path="/patientPanel/misRecetas" element={<PatientPrescriptionsPage />} /><Route path="/patientPanel/chats" element={<PatientMessagesPage />} /></Route><Route element={<RequireRole role="professional" />}><Route element={<ProfessionalLayout />}>
     <Route path="/professionalDashboard" element={<ProfessionalDashboardPage />} />
     <Route path="/professionalDashboard/misPacientes" element={<MyPatientsPage />} />

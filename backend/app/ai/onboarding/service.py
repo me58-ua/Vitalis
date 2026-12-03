@@ -138,6 +138,8 @@ class OnboardingChatService:
                 raise ValueError("Indica los minutos de ejercicio por semana o cuántas veces haces ejercicio por semana y cuánto dura cada sesión. Puedes responder «no sé» si no lo sabes.") from None
             if question_id == "diet":
                 raise ValueError("Indica aproximadamente cuánta fruta y verdura comes al día, por ejemplo: «una fruta y dos raciones de verdura». Puedes responder «no sé» si no lo sabes.") from None
+            if question_id == "medication":
+                raise ValueError("Cuéntanos qué medicamento, vitamina o suplemento tomas. Incluye la dosis y la frecuencia si las sabes. También puedes responder «ninguno» o «no sé».") from None
             raise ValueError("No he podido interpretar todos los datos. Responde en un único mensaje con las unidades y detalles solicitados. Si no lo sabes, escribe «no sé». Para alergias, indica la gravedad; para medicamentos, la dosis y la frecuencia.") from None
         draft = {"draft_id": str(uuid4()), "question_id": question_id,
                  "question": PREGUNTAS[question_id].text, "answer": message,

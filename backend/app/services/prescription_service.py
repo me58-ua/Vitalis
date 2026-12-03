@@ -181,7 +181,7 @@ class PrescriptionService:
         patient = self.profiles.get_patient(appointment.patient_id)
         professional = self.profiles.get_professional(request.requested_by)
         draft = request.draft
-        if patient is None or professional is None or not draft or not self.storage.path_for(draft["file_url"]).is_file():
+        if patient is None or professional is None or not draft or not self.storage.exists(draft["file_url"]):
             raise PrescriptionConflictError("No se pudo vincular la receta a la cita")
         metadata = PrescriptionMetadata.model_validate(draft)
         try:
@@ -214,10 +214,9 @@ class PrescriptionService:
         prescription = self.prescriptions.get_by_appointment(appointment_id)
         if prescription is None:
             raise PrescriptionNotFoundError("Prescription not found")
-        path = self.storage.path_for(prescription.file_url)
-        if not path.is_file():
+        if not self.storage.exists(prescription.file_url):
             raise PrescriptionNotFoundError("Prescription file not found")
-        return prescription, path
+        return prescription
 
     def download_for_professional(self, professional_id: UUID, appointment_id: UUID, current_user: User):
         self._require_identity(professional_id, current_user.id)
@@ -229,10 +228,9 @@ class PrescriptionService:
         prescription = self.prescriptions.get_by_appointment(appointment_id)
         if prescription is None:
             raise PrescriptionNotFoundError("Prescription not found")
-        path = self.storage.path_for(prescription.file_url)
-        if not path.is_file():
+        if not self.storage.exists(prescription.file_url):
             raise PrescriptionNotFoundError("Prescription file not found")
-        return prescription, path
+        return prescription
 
     def list_for_patient_view(
         self, patient_id: UUID, current_user: User, professional_id: UUID | None = None

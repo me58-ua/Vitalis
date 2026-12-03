@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import axios from 'axios';
 import { api } from './client';
 import { getProfessionalAppointments } from './professional';
@@ -26,7 +27,7 @@ export async function listVideoAppointments(signal: AbortSignal) {
     const previous = found.size;
     response.appointments.forEach(item => found.set(item.id, item));
     if (found.size >= response.total) return [...found.values()].filter(item => item.type === 'video');
-    if (found.size === previous) throw new Error('No se pudieron recuperar todas las citas.');
+    if (found.size === previous) throw new Error(translate("No se pudieron recuperar todas las citas."));
   }
 }
 export async function findVideoAppointment(id: string, date: string | undefined, signal: AbortSignal) {
@@ -59,22 +60,22 @@ export function consultationError(error: unknown): string {
   if (error instanceof ConsultationStateError) return error.message;
   if (axios.isAxiosError<{ detail?: unknown }>(error)) {
     const detail = error.response?.data.detail;
-    if (detail === 'Appointments can only be cancelled more than 24 hours before start time') return 'Solo puedes cancelar la cita con más de 24 horas de antelación.';
-    if (detail === 'Video join window is closed') return 'Todavía no se ha abierto el acceso según el horario de la cita. Puedes entrar desde 10 minutos antes de su inicio.';
-    if (detail === 'Video is unavailable for this appointment') return 'Esta cita debe ser de vídeo y estar confirmada para acceder.';
-    if (error.response?.status === 403) return 'No tienes acceso a esta consulta o su estado ya no permite esta acción.';
-    if (error.response?.status === 404) return 'No se ha encontrado la consulta.';
-    if (error.response?.status === 502 || error.response?.status === 503) return 'El servicio de videoconsulta no está disponible. Inténtalo de nuevo más tarde.';
-    if (error.response?.status === 409) return 'La cita ha cambiado. Actualiza sus datos antes de continuar.';
+    if (detail === 'Appointments can only be cancelled more than 24 hours before start time') return translate("Solo puedes cancelar la cita con más de 24 horas de antelación.");
+    if (detail === 'Video join window is closed') return translate("Todavía no se ha abierto el acceso según el horario de la cita. Puedes entrar desde 10 minutos antes de su inicio.");
+    if (detail === 'Video is unavailable for this appointment') return translate("Esta cita debe ser de vídeo y estar confirmada para acceder.");
+    if (error.response?.status === 403) return translate("No tienes acceso a esta consulta o su estado ya no permite esta acción.");
+    if (error.response?.status === 404) return translate("No se ha encontrado la consulta.");
+    if (error.response?.status === 502 || error.response?.status === 503) return translate("El servicio de videoconsulta no está disponible. Inténtalo de nuevo más tarde.");
+    if (error.response?.status === 409) return translate("La cita ha cambiado. Actualiza sus datos antes de continuar.");
   }
   return errorMessage(error);
 }
 
 export function chatSocketUrl(appointmentId: string, accessToken: string): string {
   const base = import.meta.env.VITE_API_BASE_URL;
-  if (!base) throw new Error('La conexión con el servidor no está configurada.');
+  if (!base) throw new Error(translate("La conexión con el servidor no está configurada."));
   const url = new URL(base);
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Dirección de servidor no válida.');
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(translate("Dirección de servidor no válida."));
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.pathname = `${url.pathname.replace(/\/$/, '')}/ws/chat/${encodeURIComponent(appointmentId)}`;
   url.search = ''; url.hash = '';

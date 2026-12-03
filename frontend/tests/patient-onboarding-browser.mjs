@@ -18,6 +18,12 @@ export async function checkPatientOnboarding({ fixture, evaluate, click, fill, u
   await click('.onboarding-actions .secondary');
   await until(`document.querySelector('.onboarding-composer') !== null`);
   assert.equal(await evaluate(`document.querySelector('.onboarding-stream').textContent.includes('en un solo mensaje')`), true);
+  await fill('onboarding-answer', 'My draft answer');
+  await evaluate(`{ const picker = document.querySelector('.app-language-switch'); picker.value = 'en'; picker.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await until(`document.querySelector('.onboarding-stream')?.textContent.includes('Do you have any allergies?')`);
+  assert.equal(await evaluate(`document.querySelector('[name="onboarding-answer"]').value`), 'My draft answer');
+  await evaluate(`{ const picker = document.querySelector('.app-language-switch'); picker.value = 'es'; picker.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await until(`document.documentElement.lang === 'es'`);
   fixture.state.onboardingFail = true;
   await fill('onboarding-answer', 'No tengo alergias');
   await click('.onboarding-composer button');

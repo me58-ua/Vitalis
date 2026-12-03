@@ -1,3 +1,4 @@
+import { translate } from '../i18n/language';
 import { api } from './client';
 import axios from 'axios';
 import { errorMessage } from './errors';
@@ -18,9 +19,9 @@ export async function downloadMyPrescription(appointmentId: string, signal: Abor
 export function patientUploadError(error: unknown): string {
   if (axios.isAxiosError<{ detail?: unknown }>(error)) {
     const detail = error.response?.data.detail;
-    if (detail === 'Health document must be a PDF, JPEG, or PNG file') return 'El archivo debe ser PDF, JPEG o PNG.';
-    if (detail === 'File exceeds the maximum allowed size') return 'El archivo supera el tamaño permitido por el servidor. Selecciona uno más pequeño.';
-    if (detail === 'Patient profile not found') return 'No se ha encontrado tu perfil de paciente. No se pudo subir el documento.';
+    if (detail === 'Health document must be a PDF, JPEG, or PNG file') return translate("El archivo debe ser PDF, JPEG o PNG.");
+    if (detail === 'File exceeds the maximum allowed size') return translate("El archivo supera el tamaño permitido por el servidor. Selecciona uno más pequeño.");
+    if (detail === 'Patient profile not found') return translate("No se ha encontrado tu perfil de paciente. No se pudo subir el documento.");
   }
   return errorMessage(error);
 }
@@ -58,6 +59,6 @@ export async function getDashboardAppointments(signal: AbortSignal) {
     const previous = rows.size;
     data.appointments.forEach(item => rows.set(item.id, item));
     if (rows.size >= data.total) return [...rows.values()];
-    if (rows.size === previous) throw new Error('No se pudieron recuperar todas las citas.');
+    if (rows.size === previous) throw new Error(translate("No se pudieron recuperar todas las citas."));
   }
 }

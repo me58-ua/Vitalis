@@ -339,8 +339,8 @@ class PrescriptionServiceTests(unittest.TestCase):
             None,
         )
 
-        _, path = self.service.download_for_patient(self.appointment_id, self.patient)
-        self.assertEqual(path.read_bytes(), b"pdf")
+        result = self.service.download_for_patient(self.appointment_id, self.patient)
+        self.assertEqual(self.storage.path_for(result.file_url).read_bytes(), b"pdf")
 
         with self.assertRaises(PrescriptionAccessError):
             self.service.download_for_patient(self.appointment_id, SimpleNamespace(id=uuid.uuid4()))
@@ -389,9 +389,9 @@ class PrescriptionServiceTests(unittest.TestCase):
         uploaded = self.upload(self.professional_id, self.professional, self.appointment_id,
             io.BytesIO(b"linked-pdf"), "prescription.pdf", "application/pdf", None)
         self.appointment.end_time = self.now - timedelta(days=30)
-        result, path = self.service.download_for_professional(self.professional_id, self.appointment_id, self.professional)
+        result = self.service.download_for_professional(self.professional_id, self.appointment_id, self.professional)
         self.assertEqual(result.id, uploaded.id)
-        self.assertEqual(path.read_bytes(), b"linked-pdf")
+        self.assertEqual(self.storage.path_for(result.file_url).read_bytes(), b"linked-pdf")
 
     def test_professional_download_rejects_identity_or_ownership_mismatch(self):
         with self.assertRaises(PrescriptionAccessError):

@@ -71,7 +71,7 @@ class HealthDocumentService:
                 )
             )
         except Exception:
-            self.storage.path_for(key).unlink(missing_ok=True)
+            self.storage.delete(key)
             raise
 
     def list_for_patient(self, current_user: User) -> list[HealthDocument]:
@@ -112,7 +112,7 @@ class HealthDocumentService:
         profile = self.profiles.get_patient(current_user.id)
         if profile is None or document.patient_id != profile.id:
             raise HealthDocumentAccessError("Document does not belong to this patient")
-        return document, self._path(document)
+        return self._require_file(document)
 
     def download_for_professional(self, document_id: UUID, patient_id: UUID, professional_id: UUID):
         document = self._get(document_id)
@@ -120,7 +120,7 @@ class HealthDocumentService:
         if profile is None or document.patient_id != profile.id:
             raise HealthDocumentAccessError("Document does not belong to this patient")
         self._require_professional_access(profile, professional_id)
-        return document, self._path(document)
+        return self._require_file(document)
 
     def _get(self, document_id: UUID) -> HealthDocument:
         document = self.documents.get(document_id)
@@ -128,11 +128,10 @@ class HealthDocumentService:
             raise HealthDocumentNotFoundError("Health document not found")
         return document
 
-    def _path(self, document: HealthDocument):
-        path = self.storage.path_for(document.file_url)
-        if not path.is_file():
+    def _require_file(self, document: HealthDocument) -> HealthDocument:
+        if not self.storage.exists(document.file_url):
             raise HealthDocumentNotFoundError("Health document file not found")
-        return path
+        return document
 
     def _require_professional_access(self, profile, professional_id: UUID) -> None:
         if self.appointments.health_sharing_scope(profile, professional_id) != "full":

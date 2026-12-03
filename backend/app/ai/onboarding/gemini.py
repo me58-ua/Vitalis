@@ -11,6 +11,16 @@ class AIUnavailable(Exception):
     pass
 
 
+def _parse_object(text: str) -> dict:
+    text = text.strip()
+    if text.startswith("```"):
+        text = "\n".join(text.splitlines()[1:-1])
+    payload = json.loads(text)
+    if not isinstance(payload, dict):
+        raise ValueError("Expected an object")
+    return payload
+
+
 class GeminiOnboardingClient:
     def complete(self, instructions: str, question: str, answer: str) -> dict:
         key = settings.GEMINI_API_KEY or settings.GOOGLE_API_KEY or settings.AI_API_KEY
@@ -27,25 +37,18 @@ class GeminiOnboardingClient:
                         store=False,
                         timeout=30,
                     )
-                    text = interaction.output_text or ""
+                    return _parse_object(interaction.output_text or "")
                 except Exception as error:
-                    # Some accounts expose models through generateContent before
-                    # the Interactions endpoint. Use the same model and instructions.
-                    if (getattr(error, "status_code", None) or getattr(error, "code", None)) != 404:
+                    # JSON mode can recover empty or malformed Interactions output.
+                    code = getattr(error, "status_code", None) or getattr(error, "code", None)
+                    if code != 404 and not isinstance(error, ValueError):
                         raise
                     response = client.models.generate_content(
                         model=settings.GEMINI_MODEL, contents=contents,
                         config=types.GenerateContentConfig(system_instruction=instructions,
                             response_mime_type="application/json", temperature=0),
                     )
-                    text = response.text or ""
-            # Accept a JSON code fence, but never execute or display model markup.
-            if text.strip().startswith("```"):
-                text = "\n".join(text.strip().splitlines()[1:-1])
-            payload = json.loads(text)
-            if not isinstance(payload, dict):
-                raise ValueError("Expected an object")
-            return payload
+                    return _parse_object(response.text or "")
         except Exception as error:
             # Provider exceptions can include request bodies. Do not propagate them.
             code = getattr(error, "status_code", None) or getattr(error, "code", None)

@@ -1,19 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import path from 'node:path';
-import ts from 'typescript';
-
-const root = fileURLToPath(new URL('../', import.meta.url));
-const output = path.join(root, 'test-results', 'formats');
-await mkdir(output, { recursive: true });
-for (const name of ['dateTime', 'workingHours']) {
-  const source = await readFile(path.join(root, `src/utils/${name}.ts`), 'utf8');
-  await writeFile(path.join(output, `${name}.mjs`), ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText);
-}
-const { canonicalValue, localizedValue, dateFormat, dateTimeFormat } = await import(pathToFileURL(path.join(output, 'dateTime.mjs')).href);
-const { groupWorkingHours } = await import(pathToFileURL(path.join(output, 'workingHours.mjs')).href);
+import { compileTestModules } from './compile-test-modules.mjs';
+const url = await compileTestModules('formats', ['utils/dateTime', 'utils/workingHours']);
+const { canonicalValue, localizedValue, dateFormat, dateTimeFormat } = await import(url('utils/dateTime'));
+const { groupWorkingHours } = await import(url('utils/workingHours'));
 
 test('Spanish dates round-trip without swapping an ambiguous day and month', () => {
   assert.equal(canonicalValue('05/06/2026', 'date'), '2026-06-05');

@@ -1,12 +1,27 @@
 # Almacenamiento de archivos: define la interfaz y la implementación local para guardar y resolver rutas.
+from mimetypes import guess_type
 from pathlib import Path
+from tempfile import SpooledTemporaryFile
 from typing import BinaryIO, Protocol
+from urllib.parse import quote
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import ClientError
+from starlette.responses import FileResponse, Response, StreamingResponse
 
 
 class FileStorage(Protocol):
     def save(self, source: BinaryIO, key: str, max_size: int) -> None: ...
 
-    def path_for(self, key: str) -> Path: ...
+    def exists(self, key: str) -> bool: ...
+
+    def delete(self, key: str) -> None: ...
+
+    def download(
+        self, key: str, filename: str, *, media_type: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Response: ...
 
 
 class LocalFileStorage:
@@ -37,3 +52,91 @@ class LocalFileStorage:
         if root not in path.parents:
             raise ValueError("Invalid storage key")
         return path
+
+    def exists(self, key: str) -> bool:
+        return self.path_for(key).is_file()
+
+    def delete(self, key: str) -> None:
+        self.path_for(key).unlink(missing_ok=True)
+
+    def download(
+        self, key: str, filename: str, *, media_type: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> FileResponse:
+        return FileResponse(self.path_for(key), filename=filename, media_type=media_type, headers=headers)
+
+
+class S3FileStorage:
+    def __init__(self, *, endpoint: str, region: str, bucket: str, access_key_id: str, secret_access_key: str):
+        self.bucket = bucket
+        self.client = boto3.client(
+            "s3",
+            endpoint_url=endpoint,
+            region_name=region,
+            aws_access_key_id=access_key_id,
+            aws_secret_access_key=secret_access_key,
+            config=Config(
+                signature_version="s3v4",
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
+            ),
+        )
+
+    def save(self, source: BinaryIO, key: str, max_size: int) -> None:
+        with SpooledTemporaryFile(max_size=1024 * 1024) as payload:
+            total = 0
+            while chunk := source.read(1024 * 1024):
+                total += len(chunk)
+                if total > max_size:
+                    raise ValueError("File exceeds the maximum allowed size")
+                payload.write(chunk)
+            payload.seek(0)
+            self.client.put_object(Bucket=self.bucket, Key=key, Body=payload, ContentLength=total)
+
+    def exists(self, key: str) -> bool:
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=key)
+        except ClientError as error:
+            if error.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
+                return False
+            raise
+        return True
+
+    def delete(self, key: str) -> None:
+        # B2 retains prior versions when deleting by key alone.
+        versions = []
+        paginator = self.client.get_paginator("list_object_versions")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=key):
+            for entry in page.get("Versions", []) + page.get("DeleteMarkers", []):
+                if entry["Key"] == key:
+                    versions.append(entry["VersionId"])
+        for version in versions:
+            self.client.delete_object(Bucket=self.bucket, Key=key, VersionId=version)
+
+    def download(
+        self, key: str, filename: str, *, media_type: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> StreamingResponse:
+        try:
+            result = self.client.get_object(Bucket=self.bucket, Key=key)
+        except ClientError as error:
+            if error.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
+                raise FileNotFoundError(key) from error
+            raise
+        body = result["Body"]
+
+        def stream():
+            try:
+                yield from body.iter_chunks(chunk_size=64 * 1024)
+            finally:
+                body.close()
+
+        return StreamingResponse(
+            stream(),
+            media_type=media_type or guess_type(filename)[0] or "application/octet-stream",
+            headers={
+                **(headers or {}),
+                "Content-Length": str(result["ContentLength"]),
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
+            },
+        )

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { api } from './client';
 import { errorMessage } from './errors';
+import { translate } from '../i18n/language';
 import type { components } from '../types/api.generated';
 
 export type OnboardingState = components['schemas']['OnboardingChatState'];
@@ -25,6 +26,6 @@ export async function skipOnboardingQuestion(question_id: string, signal: AbortS
   return (await api.post<OnboardingState>('/onboarding/chat/skip', { question_id }, { signal })).data;
 }
 export function onboardingError(error: unknown) {
-  if (axios.isAxiosError<{ detail?: unknown }>(error) && typeof error.response?.data.detail === 'string') return error.response.data.detail;
+  if (axios.isAxiosError<{ detail?: unknown }>(error) && typeof error.response?.data.detail === 'string') return translate(error.response.data.detail);
   return errorMessage(error);
 }
