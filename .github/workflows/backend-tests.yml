@@ -1,16 +1,18 @@
-name: Backend tests
+name: Vitalis tests
 
 on:
   pull_request:
     paths:
       - "backend/**"
+      - "frontend/**"
       - ".github/workflows/backend-tests.yml"
   push:
     branches:
       - main
     paths:
       - "backend/**"
-      - ".github/workflows/backend-tests.yml"    
+      - "frontend/**"
+      - ".github/workflows/backend-tests.yml"
 
 permissions:
   contents: read
@@ -42,3 +44,22 @@ jobs:
 
       - name: Run backend tests
         run: python -m unittest discover -s tests -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Run Chrome browser tests
+        run: |
+          export VITALIS_BROWSER="$(command -v google-chrome)"
+          npm run test:browser
