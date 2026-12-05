@@ -32,6 +32,10 @@
 .consultation-chat-form { display: flex; gap: 8px; align-items: center; padding: 14px 12px; background: white; }
 .consultation-chat-form textarea { flex: 1; min-width: 0; border: 1px solid #d9e3f6; border-radius: 18px; background: #eff4ff; padding: 12px; resize: vertical; font: inherit; font-size: 13px; }
 .consultation-chat-form .button { padding: 10px 12px; font-size: 12px; }
+.consultation-file-selection { display: flex; align-items: center; gap: 8px; padding: 4px 12px; }
+.consultation-file-selection span { min-width: 0; overflow-wrap: anywhere; }
+.consultation-file-selection .text-button { flex-shrink: 0; }
+.consultation-message .chat-attachment-file { overflow-wrap: anywhere; }
 .consultation-chat-note, .consultation-chat-empty { padding: 12px; line-height: 1.6; font-size: 13px; color: #404944; margin: 0; }
 .consultation-chat-error { padding: 12px; font-size: 12px; background: #ffedea; color: #93000a; }
 .consultation-chat-error p { margin: 0 0 8px; line-height: 1.5; }

@@ -1591,6 +1591,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/{appointment_id}/chat/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Chat Attachment */
+        post: operations["upload_chat_attachment_appointments__appointment_id__chat_attachments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{appointment_id}/chat/messages/{message_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Chat Attachment */
+        get: operations["download_chat_attachment_appointments__appointment_id__chat_messages__message_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/appointments/{appointment_id}/video/attendance": {
         parameters: {
             query?: never;
@@ -2537,6 +2571,21 @@ export interface components {
             /** File */
             file?: string | null;
         };
+        /** Body_upload_chat_attachment_appointments__appointment_id__chat_attachments_post */
+        Body_upload_chat_attachment_appointments__appointment_id__chat_attachments_post: {
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+            /** File */
+            file: string;
+            /**
+             * Content
+             * @default
+             */
+            content: string;
+        };
         /** Body_upload_health_document_patients_me_health_documents_post */
         Body_upload_health_document_patients_me_health_documents_post: {
             tipo: components["schemas"]["HealthDocumentType"];
@@ -2671,6 +2720,12 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** File Name */
+            file_name?: string | null;
+            /** Content Type */
+            content_type?: string | null;
+            /** File Size */
+            file_size?: number | null;
         };
         /** ChatParticipant */
         ChatParticipant: {
@@ -8062,6 +8117,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatMessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_chat_attachment_appointments__appointment_id__chat_attachments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_chat_attachment_appointments__appointment_id__chat_attachments_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_chat_attachment_appointments__appointment_id__chat_messages__message_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

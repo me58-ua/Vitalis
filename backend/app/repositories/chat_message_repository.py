@@ -15,6 +15,11 @@ class ChatMessageRepository:
         self.session.flush()
         return message
 
+    def get_for_appointment(self, appointment_id: UUID, message_id: UUID) -> ChatMessage | None:
+        return self.session.scalar(select(ChatMessage).where(
+            ChatMessage.appointment_id == appointment_id, ChatMessage.id == message_id
+        ))
+
     def list_by_appointment(
         self,
         appointment_id: UUID,

@@ -1,6 +1,5 @@
 import asyncio
 from collections import deque
-from datetime import timedelta
 from time import monotonic
 from typing import Annotated
 from uuid import UUID
@@ -47,7 +46,6 @@ async def chat_websocket(websocket: WebSocket, appointment_id: UUID):
         service = ChatService(
             AppointmentRepository(access_db),
             ChatMessageRepository(access_db),
-            timedelta(hours=settings.CHAT_WRITE_WINDOW_HOURS),
             settings.CHAT_MESSAGE_MAX_LENGTH,
         )
         try:
@@ -117,14 +115,13 @@ async def chat_websocket(websocket: WebSocket, appointment_id: UUID):
                         message = ChatService(
                             AppointmentRepository(message_db),
                             ChatMessageRepository(message_db),
-                            timedelta(hours=settings.CHAT_WRITE_WINDOW_HOURS),
                             settings.CHAT_MESSAGE_MAX_LENGTH,
                             NotificationService(NotificationRepository(message_db)),
                         ).save_message(appointment_id, user, str(payload.get("content", "")))
                         message_db.commit()
                     finally:
                         message_db.close()
-                except (ChatForbiddenError, ChatValidationError) as error:
+                except (ChatNotFoundError, ChatForbiddenError, ChatValidationError) as error:
                     code = (
                         "CHAT_MESSAGE_INVALID"
                         if isinstance(error, ChatValidationError)

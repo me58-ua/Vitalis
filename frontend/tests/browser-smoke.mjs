@@ -782,6 +782,20 @@ try {
   await click('.consultation-chat-form button[type="submit"]');
   await until(`document.querySelector('.consultation-message.is-own')?.textContent.includes('Mensaje de consulta')`);
   assert.equal(fixture.state.chatMessages.length, 1);
+  await evaluate(`(() => {
+    const transfer = new DataTransfer();
+    const image = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='), value => value.charCodeAt(0));
+    transfer.items.add(new File([image], 'appointment.png', { type: 'image/png' }));
+    const input = document.querySelector('.consultation-chat-form input[type="file"]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await until(`document.querySelector('.consultation-file-selection')?.textContent.includes('appointment.png')`);
+  await click('.consultation-chat-form button[type="submit"]');
+  await until(`document.querySelector('.consultation-message .chat-attachment-file')?.textContent.includes('appointment.png')`);
+  await click('.consultation-message .chat-attachment-file button:nth-of-type(2)');
+  await until(`document.querySelector('.consultation-message .chat-attachment-file img')?.naturalWidth > 0`);
+  assert.equal(fixture.state.chatMessages.length, 2);
   // Persist a reply without broadcasting it to this tab, as on a different backend worker.
   fixture.state.chatMessages.push({
     id: '00000000-0000-4000-8000-000000000991',
@@ -793,7 +807,7 @@ try {
   await until(`document.querySelector('.consultation-messages')?.textContent.includes('Respuesta durante la llamada')`);
   assert.equal(await evaluate(`window.__dailyTest.disposals`), 0);
   assert.equal(fixture.state.videoJoinCalls, 2);
-  results.push({ check: 'automatically confirmed video booking, early-entry denial, duplicate join prevention, embedded Daily call and persisted native WebSocket chat', assets: await checkGeometry() });
+  results.push({ check: 'automatically confirmed video booking, early-entry denial, duplicate join prevention, embedded Daily call, WebSocket chat and appointment image upload and preview', assets: await checkGeometry() });
   await screenshot('videoconsulta-professional-desktop');
   await click('.consultation-heading > a');
   await until(`document.querySelector('.consultation-list') !== null`);
@@ -1320,8 +1334,8 @@ try {
   await until(`document.querySelector('.spontaneous-thread') !== null`);
   await click('.spontaneous-thread');
   await until(`document.querySelector('.spontaneous-message')?.textContent.includes('Consulta rápida de prueba')`);
-  await click('.spontaneous-attachment button:nth-of-type(2)');
-  await until(`document.querySelector('.spontaneous-attachment img')?.naturalWidth > 0`);
+  await click('.chat-attachment-file button:nth-of-type(2)');
+  await until(`document.querySelector('.chat-attachment-file img')?.naturalWidth > 0`);
   await fill('spontaneous_message', 'Respuesta breve de prueba');
   await evaluate(`(() => { const transfer = new DataTransfer(); transfer.items.add(new File(['%PDF-1.4 test'], 'respuesta.pdf', { type: 'application/pdf' })); const input = document.querySelector('[name="spontaneous_file"]'); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await click('.spontaneous-compose button[type="submit"]');
@@ -1330,7 +1344,7 @@ try {
   await screenshot('professional-spontaneous-chat');
   targetSession = patientTab;
   await until(`document.querySelectorAll('.spontaneous-message').length === 2`);
-  await click('.spontaneous-message:last-of-type .spontaneous-attachment button');
+  await click('.spontaneous-message:last-of-type .chat-attachment-file button');
   fixture.state.quickAvailable = false;
   await until(`document.querySelector('.chat-readonly') !== null && document.querySelector('.spontaneous-compose fieldset').disabled`);
   await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });

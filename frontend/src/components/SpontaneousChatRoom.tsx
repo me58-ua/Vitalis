@@ -3,30 +3,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { availabilityLabels, closeSpontaneousChat, getSpontaneousFile, sendSpontaneousMessage, spontaneousChatError } from '../api/spontaneousChat';
 import { useSpontaneousRoom } from '../hooks/useSpontaneousRoom';
 import { useSpontaneousRealtime } from '../hooks/useSpontaneousRealtime';
+import { ChatAttachment } from './ChatAttachment';
 import { UserAvatar } from './UserAvatar';
 import { appointmentDate } from './AppointmentSummary';
-import type { SpontaneousMessage, User } from '../types/api';
-
-function Attachment({ message }: { message: SpontaneousMessage }) {
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [preview, setPreview] = useState('');
-  const controller = useRef<AbortController | null>(null), url = useRef('');
-  const locked = useRef(false);
-  useEffect(() => () => { controller.current?.abort(); if (url.current) URL.revokeObjectURL(url.current); }, []);
-  async function load(show: boolean) {
-    if (locked.current) return;
-    locked.current = true; setBusy(true); setError(''); const abort = new AbortController(); controller.current = abort;
-    try {
-      const blob = await getSpontaneousFile(message.chat_id, message.id, abort.signal);
-      if (abort.signal.aborted) return;
-      if (url.current) URL.revokeObjectURL(url.current);
-      url.current = URL.createObjectURL(blob);
-      if (show) setPreview(url.current);
-      else { setPreview(''); const anchor = document.createElement('a'); anchor.href = url.current; anchor.download = message.file_name || 'adjunto'; anchor.click(); }
-    } catch (error: unknown) { if (!abort.signal.aborted) setError(spontaneousChatError(error)); }
-    finally { locked.current = false; if (!abort.signal.aborted) setBusy(false); }
-  }
-  return <div className="spontaneous-attachment"><p>{translate("Adjunto:")} {message.file_name} ({Math.ceil((message.file_size ?? 0) / 1024)} KiB)</p><button className="text-button" disabled={busy} onClick={() => { void load(false); }}>{translate("Descargar adjunto")}</button>{message.content_type?.startsWith('image/') && <button className="text-button" disabled={busy} onClick={() => { if (preview) setPreview(''); else void load(true); }}>{preview ? translate("Ocultar imagen") : translate("Ver imagen")}</button>}{preview && <img src={preview} alt={message.file_name || translate("Imagen adjunta")} />}{error && <p className="error-state" role="alert">{error}</p>}</div>;
-}
+import type { User } from '../types/api';
 
 export function SpontaneousChatRoom({ id, user, onChanged }: { id: string; user: User; onChanged: () => void }) {
   const chat = useSpontaneousRoom(id);
@@ -61,7 +41,7 @@ export function SpontaneousChatRoom({ id, user, onChanged }: { id: string; user:
     <div className="spontaneous-messages" role="log" aria-label={translate("Mensajes de la conversación")} aria-live="polite" aria-relevant="additions">
       {chat.hasOlder && <button className="text-button" disabled={chat.olderBusy} onClick={() => { void chat.loadOlder(); }}>{translate("Mensajes anteriores")}</button>}
       {!chat.loading && chat.messages.length === 0 && !chat.error && <p>{translate("Todavía no hay mensajes. Escribe o adjunta un archivo para consultar al médico.")}</p>}
-      {chat.messages.map(message => <article key={message.id} className={`spontaneous-message${message.sender_id === user.id ? ' is-own' : ''}`}><p>{message.content}</p>{message.file_name && <Attachment message={message} />}<footer>{message.sender_id === user.id ? translate("Tú") : user.role === 'patient' ? chat.room?.professional_name : chat.room?.patient_name} · {appointmentDate(message.created_at)}</footer></article>)}
+      {chat.messages.map(message => <article key={message.id} className={`spontaneous-message${message.sender_id === user.id ? ' is-own' : ''}`}><p>{message.content}</p>{message.file_name && <ChatAttachment message={message} download={signal => getSpontaneousFile(message.chat_id, message.id, signal)} describeError={spontaneousChatError} />}<footer>{message.sender_id === user.id ? translate("Tú") : user.role === 'patient' ? chat.room?.professional_name : chat.room?.patient_name} · {appointmentDate(message.created_at)}</footer></article>)}
       <div ref={bottom} />
     </div>
     <p className="chat-typing" role="status">{realtime.typing && chat.room?.can_write ? translate("Escribiendo…") : ''}</p>

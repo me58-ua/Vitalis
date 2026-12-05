@@ -28,6 +28,9 @@ class ChatMessageResponse(BaseModel):
     sender_id: UUID
     content: str
     created_at: datetime
+    file_name: str | None = None
+    content_type: str | None = None
+    file_size: int | None = None
 
 
 class ChatMessageListResponse(BaseModel):

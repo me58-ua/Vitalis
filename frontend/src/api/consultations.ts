@@ -5,7 +5,7 @@ import { getProfessionalAppointments } from './professional';
 import { errorMessage } from './errors';
 import type { PatientAppointmentPage, VideoAttendanceRequest, VideoAttendanceResponse } from '../types/api';
 import type { components } from '../types/api.generated';
-import type { AppointmentResponse, AppointmentStatusUpdate, ChatMessagePage, ChatRoom, ProfessionalAppointment, PublicProfessional, VideoJoin } from '../types/api';
+import type { AppointmentResponse, AppointmentStatusUpdate, ChatMessage, ChatMessagePage, ChatRoom, ProfessionalAppointment, PublicProfessional, VideoJoin } from '../types/api';
 
 export class ConsultationStateError extends Error {}
 
@@ -53,6 +53,18 @@ export async function getChatRoom(appointmentId: string, signal: AbortSignal) {
 export async function getChatMessages(appointmentId: string, signal: AbortSignal, cursor?: { before_id?: string; after_id?: string }) {
   return (await api.get<ChatMessagePage>(`/appointments/${encodeURIComponent(appointmentId)}/chat/messages`, { params: { limit: 50, ...cursor }, signal })).data.messages;
 }
+export async function uploadChatAttachment(appointmentId: string, id: string, content: string, file: File, signal: AbortSignal) {
+  const form = new FormData();
+  form.set('message_id', id);
+  form.set('content', content);
+  form.set('file', file);
+  return (await api.post<ChatMessage>(`/appointments/${encodeURIComponent(appointmentId)}/chat/attachments`, form, { signal })).data;
+}
+
+export async function getChatAttachment(appointmentId: string, messageId: string, signal: AbortSignal) {
+  const path = `/appointments/${encodeURIComponent(appointmentId)}/chat/messages/${encodeURIComponent(messageId)}/file`;
+  return (await api.get<Blob>(path, { signal, responseType: 'blob' })).data;
+}
 export async function getPublicProfessional(id: string, signal: AbortSignal) {
   return (await api.get<PublicProfessional>(`/professionals/${encodeURIComponent(id)}`, { signal })).data;
 }
@@ -60,6 +72,10 @@ export function consultationError(error: unknown): string {
   if (error instanceof ConsultationStateError) return error.message;
   if (axios.isAxiosError<{ detail?: unknown }>(error)) {
     const detail = error.response?.data.detail;
+    if (detail === 'CHAT_FILE_TOO_LARGE_OR_EMPTY') return translate("El archivo está vacío o supera el límite permitido.");
+    if (detail === 'CHAT_FILE_TYPE_INVALID') return translate("Selecciona un archivo PDF, JPEG o PNG válido.");
+    if (detail === 'CHAT_FILE_NOT_FOUND') return translate("No se ha encontrado el archivo adjunto.");
+    if (detail === 'CHAT_REQUEST_CONFLICT') return translate("No se pudo confirmar el adjunto. Selecciona el archivo de nuevo.");
     if (detail === 'Appointments can only be cancelled more than 24 hours before start time') return translate("Solo puedes cancelar la cita con más de 24 horas de antelación.");
     if (detail === 'Video join window is closed') return translate("Todavía no se ha abierto el acceso según el horario de la cita. Puedes entrar desde 10 minutos antes de su inicio.");
     if (detail === 'Video is unavailable for this appointment') return translate("Esta cita debe ser de vídeo y estar confirmada para acceder.");

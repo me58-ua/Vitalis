@@ -26,6 +26,7 @@ export async function fixtureServer(origin = 'http://localhost:3000') {
   const chatConnections = new Map();
   let broadcastSpontaneous = () => {};
   state.chatMessages = []; state.videoJoinCalls = 0; state.videoStatusWrites = [];
+  const appointmentImage = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
   const appointments = [0, 1].map(index => ({ id: `00000000-0000-4000-8000-${String(301 + index).padStart(12, '0')}`, patient_id: participants.patient.id, professional_id: participants.professional.id, patient_name: participants.patient.name, professional_name: participants.professional.name, start_time: `2030-11-0${index + 2}T10:00:00Z`, end_time: `2030-11-0${index + 2}T11:00:00Z`, type: 'video', status: 'confirmed', appointment_reason: 'Motivo sintético de cita', cancellation_reason: null }));
   const professionalAppointments = appointments.map((item, index) => ({ ...item, patient_username: participants.patient.username, type: index ? 'video' : 'in_person', status: 'confirmed' }));
   Object.assign(state, { failProfessionalDashboard: false, emptyProfessionalDashboard: false, failProfessionalCreate: false, failProfessionalCancel: false, professionalCreates: [], professionalCancels: [] });
@@ -312,6 +313,23 @@ export async function fixtureServer(origin = 'http://localhost:3000') {
         return send(200, { status: item.status });
       }
       if (path.endsWith('/chat')) return send(200, { appointment_id: id, status: item.status, can_write: item.status === 'confirmed', participants: [{ id: (demoLogin?.user ?? account).role === 'patient' ? (demoLogin?.user ?? account).id : participants.patient.id, role: 'patient' }, { id: (demoLogin?.user ?? account).role === 'professional' ? (demoLogin?.user ?? account).id : participants.professional.id, role: 'professional' }] });
+      if (req.method === 'POST' && path.endsWith('/chat/attachments')) {
+        const messageId = raw.match(/name="message_id"\r\n\r\n([a-f0-9-]+)\r\n/)?.[1];
+        if (item.status !== 'confirmed') return send(403, { detail: 'Chat is not writable' });
+        if (!messageId || !raw.includes('name="file"; filename="appointment.png"') || !raw.includes('Content-Type: image/png')) {
+          return send(422, { detail: 'CHAT_FILE_TYPE_INVALID' });
+        }
+        const message = { id: messageId, appointment_id: id, sender_id: quickActor.id, content: '',
+          created_at: new Date().toISOString(), file_name: 'appointment.png', content_type: 'image/png', file_size: appointmentImage.length };
+        state.chatMessages.push(message);
+        return send(201, message);
+      }
+      if (req.method === 'GET' && /\/chat\/messages\/[^/]+\/file$/.test(path)) {
+        const message = state.chatMessages.find(row => row.appointment_id === id && row.id === path.split('/').at(-2));
+        if (!message?.file_name) return send(404, { detail: 'CHAT_FILE_NOT_FOUND' });
+        res.writeHead(200, { 'Content-Type': 'image/png' });
+        return res.end(appointmentImage);
+      }
       if (path.endsWith('/chat/messages')) {
         const params = new URL(req.url, 'http://fixture.invalid').searchParams;
         const rows = state.chatMessages.filter(message => message.appointment_id === id);

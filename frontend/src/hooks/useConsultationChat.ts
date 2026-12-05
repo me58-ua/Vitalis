@@ -1,6 +1,6 @@
 import { translate } from '../i18n/language';
 import { useEffect, useRef, useState } from 'react';
-import { chatSocketUrl, consultationError, getChatMessages, getChatRoom } from '../api/consultations';
+import { chatSocketUrl, consultationError, getChatMessages, getChatRoom, uploadChatAttachment } from '../api/consultations';
 import { session } from '../api/session';
 import type { ChatMessage, ChatRoom } from '../types/api';
 
@@ -9,7 +9,13 @@ function socketMessage(value: unknown, appointmentId: string): ChatMessage | nul
     || !('id' in value) || typeof value.id !== 'string' || !('sender_id' in value) || typeof value.sender_id !== 'string'
     || !('content' in value) || typeof value.content !== 'string' || !('created_at' in value) || typeof value.created_at !== 'string'
     || !Number.isFinite(Date.parse(value.created_at))) return null;
-  return { id: value.id, sender_id: value.sender_id, content: value.content, created_at: value.created_at, appointment_id: appointmentId };
+  return {
+    id: value.id, sender_id: value.sender_id, content: value.content,
+    created_at: value.created_at, appointment_id: appointmentId,
+    file_name: 'file_name' in value && typeof value.file_name === 'string' ? value.file_name : null,
+    content_type: 'content_type' in value && typeof value.content_type === 'string' ? value.content_type : null,
+    file_size: 'file_size' in value && typeof value.file_size === 'number' ? value.file_size : null,
+  };
 }
 function merge(previous: ChatMessage[], incoming: ChatMessage[]) {
   const items = new Map(previous.map(item => [item.id, item]));
@@ -28,6 +34,8 @@ export function useConsultationChat(appointmentId: string, userId: string) {
   const lastTyping = useRef(0);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const uploadLock = useRef(false);
   const [olderBusy, setOlderBusy] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -115,7 +123,7 @@ export function useConsultationChat(appointmentId: string, userId: string) {
             if (message.sender_id !== userId) setTyping(false);
             setMessages(previous => merge(previous, [message]));
             const sent = pending.current;
-            if (message.sender_id === userId && sent?.content === message.content) {
+            if (message.sender_id === userId && !message.file_name && sent?.content === message.content) {
               clearTimeout(sent.timeout); pending.current = null; setSending(false); sent.resolve();
             }
           } else if (typeof value === 'object' && value !== null && 'type' in value && value.type === 'error') {
@@ -162,6 +170,23 @@ export function useConsultationChat(appointmentId: string, userId: string) {
       catch { clearTimeout(timeout); pending.current = null; setSending(false); reject(new Error(translate("No se pudo enviar el mensaje."))); }
     });
   }
+  async function sendAttachment(id: string, content: string, file: File) {
+    const abort = controller.current;
+    if (!abort || abort.signal.aborted || uploadLock.current || pending.current || !canWrite.current) {
+      throw new Error(translate("El chat no está disponible para enviar en este momento."));
+    }
+    uploadLock.current = true;
+    setUploading(true);
+    try {
+      const message = await uploadChatAttachment(appointmentId, id, content.trim(), file, abort.signal);
+      if (!abort.signal.aborted) setMessages(previous => merge(previous, [message]));
+    } catch (reason: unknown) {
+      throw new Error(consultationError(reason));
+    } finally {
+      uploadLock.current = false;
+      setUploading(false);
+    }
+  }
   async function loadOlder() {
     const abort = controller.current;
     if (olderLock.current || !oldest.current || !abort || abort.signal.aborted) return;
@@ -177,6 +202,6 @@ export function useConsultationChat(appointmentId: string, userId: string) {
     if (active && Date.now() - lastTyping.current < 1000) return;
     lastTyping.current = Date.now(); socket.current.send(JSON.stringify({ type: 'typing', is_typing: active }));
   }
-  return { room, messages, loading, connected, typing, notifyTyping, error, sending, olderBusy, hasOlder, send, loadOlder,
+  return { room, messages, loading, connected, typing, notifyTyping, error, sending: sending || uploading, olderBusy, hasOlder, send, sendAttachment, loadOlder,
     retry: () => { setError(''); setLoading(true); setConnected(false); setSending(false); setRevision(value => value + 1); } };
 }

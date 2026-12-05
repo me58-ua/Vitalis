@@ -13,8 +13,6 @@
 .spontaneous-compose fieldset { border: 0; padding: 0; margin: 16px 0; display: grid; gap: 12px; min-width: 0; }
 .spontaneous-compose label, .spontaneous-search label { display: grid; gap: 6px; }
 .spontaneous-compose textarea, .spontaneous-compose input, .spontaneous-search input { box-sizing: border-box; max-width: 100%; width: 100%; padding: 10px; border: 1px solid #b8c8bf; border-radius: 8px; font: inherit; }
-.spontaneous-attachment img { display: block; max-width: 100%; max-height: 360px; margin-top: 12px; object-fit: contain; }
-.spontaneous-attachment .text-button { margin-right: 12px; }
 .spontaneous-close { border-top: 1px solid #d0ded7; padding-top: 14px; }
 .spontaneous-inbox nav, .spontaneous-doctors nav { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; margin-top: 1rem; }
 .chat-readonly { background: #fff4d8; padding: 12px; border-radius: 8px; }

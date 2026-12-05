@@ -1,16 +1,20 @@
-from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import (
     get_chat_message_repository,
     get_current_user,
     get_appointment_repository,
     get_notification_service,
+    get_file_storage,
 )
+from app.api.ws_chat import manager
 from app.config import settings
+from app.core.rate_limit import InMemoryRateLimiter
 from app.models import User
 from app.repositories.appointment_repository import AppointmentRepository
 from app.repositories.chat_message_repository import ChatMessageRepository
@@ -24,10 +28,12 @@ from app.schemas.chat import (
 )
 from app.services.chat_service import (
     ChatForbiddenError,
+    ChatAttachmentConflict,
     ChatNotFoundError,
     ChatService,
     ChatValidationError,
 )
+from app.services.file_storage import FileStorage
 from app.services.notification_service import NotificationService
 
 router = APIRouter(tags=["chat"])
@@ -35,6 +41,10 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 Appointments = Annotated[AppointmentRepository, Depends(get_appointment_repository)]
 Messages = Annotated[ChatMessageRepository, Depends(get_chat_message_repository)]
 Notifications = Annotated[NotificationService, Depends(get_notification_service)]
+Storage = Annotated[FileStorage, Depends(get_file_storage)]
+attachment_limiter = InMemoryRateLimiter(
+    settings.CHAT_RATE_LIMIT_MESSAGES, settings.CHAT_RATE_LIMIT_WINDOW_SECONDS
+)
 
 
 @router.get("/chats/appointments", response_model=ChatInboxResponse)
@@ -53,7 +63,6 @@ def get_chat_service(
     return ChatService(
         appointments,
         messages,
-        timedelta(hours=settings.CHAT_WRITE_WINDOW_HOURS),
         settings.CHAT_MESSAGE_MAX_LENGTH,
         notifications,
     )
@@ -66,6 +75,9 @@ def _message_response(message) -> ChatMessageResponse:
         sender_id=message.sender_id,
         content=message.content,
         created_at=message.sent_at,
+        file_name=message.file_name,
+        content_type=message.content_type,
+        file_size=message.file_size,
     )
 
 
@@ -129,3 +141,55 @@ def create_chat_message(
         return _message_response(service.save_message(appointment_id, user, data.content))
     except (ChatNotFoundError, ChatForbiddenError, ChatValidationError) as error:
         raise _translate(error) from error
+
+
+@router.post(
+    "/appointments/{appointment_id}/chat/attachments",
+    response_model=ChatMessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_chat_attachment(
+    appointment_id: UUID,
+    user: CurrentUser,
+    service: Annotated[ChatService, Depends(get_chat_service)],
+    storage: Storage,
+    message_id: Annotated[UUID, Form()],
+    file: Annotated[UploadFile, File()],
+    content: Annotated[str, Form(max_length=2000)] = "",
+):
+    if not attachment_limiter.allow(f"{user.id}:{appointment_id}"):
+        raise HTTPException(429, detail="CHAT_RATE_LIMITED")
+
+    def save():
+        return _message_response(service.save_attachment(appointment_id, user, message_id, content, file, storage))
+
+    try:
+        message = await run_in_threadpool(save)
+    except (ChatAttachmentConflict, IntegrityError) as error:
+        raise HTTPException(409, detail="CHAT_REQUEST_CONFLICT") from error
+    except (ChatNotFoundError, ChatForbiddenError, ChatValidationError) as error:
+        raise _translate(error) from error
+    await manager.broadcast(appointment_id, {"type": "message", **message.model_dump(mode="json")})
+    return message
+
+
+@router.get("/appointments/{appointment_id}/chat/messages/{message_id}/file")
+def download_chat_attachment(
+    appointment_id: UUID,
+    message_id: UUID,
+    user: CurrentUser,
+    service: Annotated[ChatService, Depends(get_chat_service)],
+    storage: Storage,
+):
+    try:
+        message = service.get_attachment(appointment_id, message_id, user)
+        if not storage.exists(message.file_key):
+            raise FileNotFoundError
+        return storage.download(
+            message.file_key, message.file_name, media_type=message.content_type,
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
+    except (ChatNotFoundError, ChatForbiddenError) as error:
+        raise _translate(error) from error
+    except FileNotFoundError as error:
+        raise HTTPException(404, detail="CHAT_FILE_NOT_FOUND") from error
