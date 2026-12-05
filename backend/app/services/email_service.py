@@ -56,7 +56,10 @@ def send_welcome_email(email: str, name: str) -> None:
         "support_email": settings.SMTP_FROM_EMAIL.strip() or "soporte@vitalis.es",
     }
     html_content = _render_template("welcome.html", **template_context)
-    _send_email(email, "Bienvenido a Vitalis", html_content)
+    try:
+        _send_email(email, "Bienvenido a Vitalis", html_content)
+    except OSError:
+        logging.getLogger(__name__).exception("Welcome email delivery failed.")
 
 
 def send_appointment_confirmation(email: str, appointment_data: dict) -> None:

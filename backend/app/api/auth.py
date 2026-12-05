@@ -43,8 +43,11 @@ def register(
 ) -> User:
 	try:
 		user = AuthService(users, notifications).register_user(data)
+		email, name = user.email, user.name
+		# Persist the account before sending the response or running background tasks.
+		users.session.commit()
 		if background_tasks is not None:
-			background_tasks.add_task(send_welcome_email, user.email, user.name)
+			background_tasks.add_task(send_welcome_email, email, name)
 		return user
 	except RegistrationConflictError as error:
 		raise HTTPException(
