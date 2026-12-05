@@ -258,7 +258,7 @@ export async function fixtureServer(origin = 'http://localhost:3000') {
       state.patientUploadCalls = (state.patientUploadCalls || 0) + 1;
       state.patientUploadMultipart = req.headers['content-type']?.startsWith('multipart/form-data') && raw.includes('name="tipo"') && raw.includes('name="file"');
       if (state.patientUploadFail) return send(422, { detail: 'Health document must be a PDF, JPEG, or PNG file' });
-      return send(201, { id: randomUUID(), patient_id: '00000000-0000-4000-8000-000000009001', tipo: 'informe', descripcion: null, file_url: 'test-only', fecha_subida: new Date().toISOString() });
+      return send(201, { id: randomUUID(), patient_id: '00000000-0000-4000-8000-000000009001', tipo: 'informe', descripcion: null, fecha_subida: new Date().toISOString() });
     }
     if (path === '/chats/appointments') {
       const actor = demoLogin?.user ?? account;
@@ -385,7 +385,7 @@ export async function fixtureServer(origin = 'http://localhost:3000') {
         state.recipeUploads = (state.recipeUploads || 0) + 1;
         state.recipePath = path; state.recipeBody = raw;
         if (!field('tipo') || !field('titulo') || !field('fecha_emision')) return send(422, { detail: 'METADATA_REQUIRED' });
-        const item = { id: notification.id, appointment_id: path.split('/')[4], patient_id: participants.patient.id, professional_id: actor.id, file_url: 'test-only.pdf', notas: null, created_at: '2026-11-03T12:00:00Z',
+        const item = { id: notification.id, appointment_id: path.split('/')[4], patient_id: participants.patient.id, professional_id: actor.id, notas: null, created_at: '2026-11-03T12:00:00Z',
           tipo: field('tipo'), titulo: field('titulo'), fecha_emision: field('fecha_emision'), fecha_caducidad: field('fecha_caducidad'),
           codigo: state.patientRecipes?.find(recipe => recipe.appointment_id === path.split('/')[4])?.codigo ?? randomUUID() };
         state.patientRecipes = [item]; return send(201, item);

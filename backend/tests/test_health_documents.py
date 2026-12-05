@@ -2,8 +2,13 @@ import io
 import tempfile
 import unittest
 import uuid
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api import deps, health_documents
 from app.models import HealthDocumentType, UserRole
 from app.services.file_storage import LocalFileStorage
 from app.services.health_document_service import (
@@ -18,6 +23,7 @@ class FakeDocuments:
         self.items = {}
 
     def create(self, document):
+        document.fecha_subida = datetime.now(timezone.utc)
         self.items[document.id] = document
         return document
 
@@ -83,6 +89,28 @@ class HealthDocumentServiceTests(unittest.TestCase):
         self.assertEqual(document.patient_id, self.patient_profile.id)
         self.assertEqual(document.tipo, HealthDocumentType.REPORT)
         self.assertEqual(self.storage.path_for(document.file_url).read_bytes(), b"pdf")
+
+    def test_api_omits_storage_key_and_download_serves_file(self):
+        app = FastAPI()
+        app.include_router(health_documents.router)
+        app.dependency_overrides = {
+            deps.get_current_patient: lambda: self.patient,
+            deps.get_health_document_repository: lambda: self.documents,
+            deps.get_profile_repository: lambda: FakeProfiles(self.patient_profile),
+            deps.get_appointment_repository: lambda: self.appointments,
+            deps.get_file_storage: lambda: self.storage,
+        }
+        path = "/patients/me/health/documents"
+        with TestClient(app) as client:
+            response = client.post(path, data={"tipo": "informe"},
+                                   files={"file": ("report.pdf", b"pdf", "application/pdf")})
+            self.assertEqual(response.status_code, 201, response.text)
+            item = response.json()
+            self.assertNotIn("file_url", item)
+            self.assertEqual(client.get(path).json()["documents"], [item])
+            download = client.get(f'{path}/{item["id"]}')
+            self.assertEqual(download.status_code, 200)
+            self.assertEqual(download.content, b"pdf")
 
     def test_upload_rejects_non_pdf_or_image(self):
         with self.assertRaises(HealthDocumentValidationError):

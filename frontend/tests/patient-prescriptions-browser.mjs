@@ -6,7 +6,7 @@ export async function checkPatientPrescriptions({ fixture, evaluate, click, unti
     const get = key => parts.find(item => item.type === key).value;
     return new Date(Date.parse(`${get('year')}-${get('month')}-${get('day')}T12:00:00Z`) + offset * 86400000).toISOString().slice(0, 10);
   };
-  const recipe = (id, changes) => ({ id: `recipe-${id}`, appointment_id: `appointment-${id}`, patient_id: 'profile-only', professional_id: 'professional-profile', professional_name: 'Dra. Elena de prueba', appointment_date: '2026-11-01T10:00:00Z', appointment_reason: 'Revisión de prueba', file_url: 'prescriptions/test.pdf', download_url: `/patients/me/appointments/appointment-${id}/prescription`, notas: null, created_at: '2026-11-01T10:00:00Z', tipo: 'medicacion', titulo: 'Atorvastatina y Metformina', fecha_emision: day(-30), fecha_caducidad: day(30), codigo: 'EXT-123', ...changes });
+  const recipe = (id, changes) => ({ id: `recipe-${id}`, appointment_id: `appointment-${id}`, patient_id: 'profile-only', professional_id: 'professional-profile', professional_name: 'Dra. Elena de prueba', appointment_date: '2026-11-01T10:00:00Z', appointment_reason: 'Revisión de prueba', download_url: `/patients/me/appointments/appointment-${id}/prescription`, notas: null, created_at: '2026-11-01T10:00:00Z', tipo: 'medicacion', titulo: 'Atorvastatina y Metformina', fecha_emision: day(-30), fecha_caducidad: day(30), codigo: 'EXT-123', ...changes });
   fixture.state.myPrescriptions = [
     recipe(1, {}), recipe(2, { titulo: 'Solicitud de analítica', tipo: 'prueba', fecha_caducidad: day(7), codigo: null }),
     recipe(3, { titulo: 'Documento vencido', fecha_caducidad: day(-1) }),

@@ -39,7 +39,6 @@ class PrescriptionResponse(PrescriptionMetadataResponse):
     appointment_id: UUID
     patient_id: UUID
     professional_id: UUID
-    file_url: str
     notas: str | None
     created_at: datetime
 
@@ -62,7 +61,6 @@ class PatientPrescriptionResponse(PrescriptionMetadataResponse):
     professional_name: str
     appointment_date: datetime
     appointment_reason: str | None = None
-    file_url: str
     download_url: str
     notas: str | None
     created_at: datetime

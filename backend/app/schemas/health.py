@@ -92,7 +92,6 @@ class PrescriptionHistoryResponse(BaseModel):
     appointment_id: UUID
     patient_id: UUID
     professional_id: UUID
-    file_url: str
     notas: str | None
     created_at: datetime
 

@@ -3077,8 +3077,6 @@ export interface components {
              */
             patient_id: string;
             tipo: components["schemas"]["HealthDocumentType"];
-            /** File Url */
-            file_url: string;
             /** Descripcion */
             descripcion: string | null;
             /**
@@ -3535,8 +3533,6 @@ export interface components {
             appointment_date: string;
             /** Appointment Reason */
             appointment_reason?: string | null;
-            /** File Url */
-            file_url: string;
             /** Download Url */
             download_url: string;
             /** Notas */
@@ -3673,8 +3669,6 @@ export interface components {
              * Format: uuid
              */
             professional_id: string;
-            /** File Url */
-            file_url: string;
             /** Notas */
             notas: string | null;
             /**
@@ -3728,8 +3722,6 @@ export interface components {
              * Format: uuid
              */
             professional_id: string;
-            /** File Url */
-            file_url: string;
             /** Notas */
             notas: string | null;
             /**

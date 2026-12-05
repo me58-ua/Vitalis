@@ -178,6 +178,7 @@ class PrescriptionServiceTests(unittest.TestCase):
         data["fecha_caducidad"] = "2026-10-29"
         response = client.post(path, files=files, data=data)
         self.assertEqual(response.status_code, 201, response.text)
+        self.assertNotIn("file_url", response.json())
         self.assertEqual(response.json()["fecha_caducidad"], "2026-10-29")
         self.assertEqual(response.json()["titulo"], "Analítica")
         self.assertEqual(len(alerts), 1)
@@ -189,6 +190,7 @@ class PrescriptionServiceTests(unittest.TestCase):
         self.prescriptions.patient_view_rows = [(self.prescriptions.prescription, self.appointment, SimpleNamespace(name="Doctora"))]
         response = client.get(f'/patients/{self.patient_id}/prescriptions')
         self.assertEqual(response.status_code, 200, response.text)
+        self.assertNotIn("file_url", response.json()["prescriptions"][0])
         self.assertEqual(response.json()["prescriptions"][0]["tipo"], "prueba")
         self.assertEqual(response.json()["prescriptions"][0]["appointment_reason"], "Revisión")
         self.assertEqual(client.post(path, files=files, data=data).status_code, 403)
@@ -365,7 +367,7 @@ class PrescriptionServiceTests(unittest.TestCase):
 
         self.assertEqual(result[0]["professional_name"], "Dra. Ada Lovelace")
         self.assertEqual(result[0]["appointment_date"], appointment.start_time)
-        self.assertEqual(result[0]["file_url"], "prescriptions/example.pdf")
+        self.assertNotIn("file_url", result[0])
         self.assertEqual(result[0]["titulo"], "Medicamento")
         self.assertEqual(result[0]["fecha_caducidad"], date(2026, 10, 28))
         self.assertEqual(result[0]["appointment_reason"], "Revisión")

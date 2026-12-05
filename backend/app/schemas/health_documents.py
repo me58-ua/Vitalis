@@ -12,7 +12,6 @@ class HealthDocumentResponse(BaseModel):
     id: UUID
     patient_id: UUID
     tipo: HealthDocumentType
-    file_url: str
     descripcion: str | None
     fecha_subida: datetime
 

@@ -155,6 +155,11 @@ class ProfessionalFollowUpServiceTests(unittest.TestCase):
         self.assertEqual(call[3], datetime(2026, 10, 1, tzinfo=timezone.utc))
         self.assertEqual(call[4:], (0, 5))
         self.assertEqual(result.total, 1)
+        self.assertNotIn("file_url", result.model_dump()["prescriptions"][0])
+        from app.schemas.health import HealthSnapshot
+
+        snapshot = HealthSnapshot(consent_shared=True, prescriptions=self.prescriptions.records)
+        self.assertNotIn("file_url", snapshot.model_dump()["prescriptions"][0])
 
     def test_empty_patient_prescription_list_returns_message(self):
         self.prescriptions.records = []

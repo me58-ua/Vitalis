@@ -249,7 +249,6 @@ class PrescriptionService:
                 "professional_name": professional.name,
                 "appointment_date": appointment.start_time,
                 "appointment_reason": appointment.appointment_reason,
-                "file_url": prescription.file_url,
                 "download_url": f"/patients/me/appointments/{prescription.appointment_id}/prescription",
                 "notas": prescription.notas,
                 "created_at": prescription.created_at,
