@@ -1,14 +1,19 @@
 import unittest
 import uuid
 from datetime import date, datetime, timezone
+from smtplib import SMTPException
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-from app.api.auth import login, me, register
+from app.api.auth import login, me, register, router
 from app.core.security import (
     create_access_token,
     decode_access_token,
@@ -16,7 +21,8 @@ from app.core.security import (
     hash_refresh_token,
     verify_password,
 )
-from app.models import UserRole
+from app.models import PatientProfile, RefreshToken, User, UserRole
+from app.repositories.user_repository import UserRepository
 from app.schemas.auth import UserRegisterRequest
 from app.services.auth_service import (
     AuthService,
@@ -31,7 +37,7 @@ class FakeUserRepository:
     def __init__(self):
         self.users = {}
         self.refresh_tokens = {}
-        self.session = SimpleNamespace(flush=lambda: None)
+        self.session = SimpleNamespace(flush=lambda: None, commit=lambda: None)
 
     def get_by_email(self, email):
         return self.users.get(email)
@@ -226,6 +232,36 @@ class AuthTests(unittest.TestCase):
         user = register(self.data, self.repository)
         self.assertEqual(user.email, self.data.email)
         self.assertEqual(user.role, UserRole.PATIENT)
+
+    def test_registration_persists_when_welcome_email_fails(self):
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        self.addCleanup(engine.dispose)
+        for model in (User, PatientProfile, RefreshToken):
+            model.__table__.create(engine)
+        sessions = sessionmaker(bind=engine, autoflush=False)
+        app = FastAPI()
+        app.include_router(router, prefix="/auth")
+
+        with (
+            patch("app.database.SessionLocal", sessions),
+            patch("app.services.email_service._send_email", side_effect=SMTPException("Test SMTP failure")) as send_email,
+            TestClient(app, raise_server_exceptions=False) as client,
+        ):
+            response = client.post("/auth/register", json=self.data.model_dump(mode="json"))
+            self.assertEqual(response.status_code, 201, response.text)
+            send_email.assert_called_once()
+
+            with sessions() as db:
+                users, count = UserRepository(db).list(None, self.data.email, 0, 10)
+                self.assertEqual(count, 1)
+                self.assertEqual(str(users[0].id), response.json()["id"])
+                self.assertIsNotNone(users[0].patient_profile)
+
+            for identifier in (self.data.email, self.data.username):
+                login_response = client.post("/auth/login", data={
+                    "username": identifier, "password": self.data.password,
+                })
+                self.assertEqual(login_response.status_code, 200, login_response.text)
 
     def test_register_endpoint_enqueues_welcome_email(self):
         tasks = []
