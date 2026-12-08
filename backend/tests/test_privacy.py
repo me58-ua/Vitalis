@@ -1,7 +1,5 @@
-import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -22,9 +20,10 @@ from app.repositories.privacy_repository import PrivacyRepository
 from app.repositories.profile_repository import ProfileRepository
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService
-from app.services.file_storage import LocalFileStorage, S3FileStorage
+from app.services.file_storage import S3FileStorage
+from tests.memory_file_storage import MemoryFileStorage
 from app.services.privacy_service import PrivacyRequestConflictError, PrivacyService
-from app.services.privacy_worker import process_privacy_blocks, restricted_storage
+from app.services.privacy_worker import process_privacy_blocks
 
 
 class PrivacyServiceTests(unittest.TestCase):
@@ -44,13 +43,10 @@ class PrivacyServiceTests(unittest.TestCase):
                 if isinstance(constraint, ExcludeConstraint):
                     table.constraints.remove(constraint)
         metadata.create_all(self.engine)
-        directory = self.enterContext(tempfile.TemporaryDirectory())
-        self.active = LocalFileStorage(Path(directory) / "active")
-        self.restricted = restricted_storage(self.active)
+        self.active = MemoryFileStorage()
+        self.restricted = MemoryFileStorage("restricted")
         self.file_key = "health_documents/report.pdf"
-        path = self.active.path_for(self.file_key)
-        path.parent.mkdir(parents=True)
-        path.write_bytes(b"report")
+        self.active.objects[self.file_key] = b"report"
         with Session(self.engine) as session:
             patient, professional = [
                 User(id=uuid4(), role=role, name=name, email=f"{name}@example.test",
@@ -90,7 +86,10 @@ class PrivacyServiceTests(unittest.TestCase):
     def worker(self):
         from sqlalchemy.orm import sessionmaker
 
-        with patch("app.services.privacy_worker.SessionLocal", sessionmaker(self.engine)):
+        with (
+            patch("app.services.privacy_worker.SessionLocal", sessionmaker(self.engine)),
+            patch("app.services.privacy_worker.restricted_storage", return_value=self.restricted),
+        ):
             process_privacy_blocks(self.active)
 
     def test_erasure_removes_active_records_and_verifies_copy_before_deleting(self):
@@ -116,7 +115,7 @@ class PrivacyServiceTests(unittest.TestCase):
             block = session.get(PrivacyBlock, block_id)
             self.assertEqual(block.phase, "remove_active")
             restricted_key = block.files[0]["copies"][0]["restricted_key"]
-        self.assertEqual(self.restricted.path_for(restricted_key).read_bytes(), b"report")
+        self.assertEqual(self.restricted.objects[restricted_key], b"report")
         self.worker()
         self.assertFalse(self.active.exists(self.file_key))
 
@@ -159,6 +158,22 @@ class PrivacyServiceTests(unittest.TestCase):
             self.assertEqual(block.records["patient_profiles"]["fields"]["address"]["previous"], "Previous address")
             self.assertEqual(session.get(PatientProfile, self.profile_id).address, "Corrected address")
             self.assertIsNone(self.service(session).rectify(user, {"address": "Corrected address"}, {}))
+
+    def test_account_erasure_moves_profile_photo_to_the_restricted_bucket(self):
+        key = f"profile-photos/{self.patient_id}/{uuid4()}.jpg"
+        self.active.objects[key] = b"avatar"
+        with Session(self.engine) as session, session.begin():
+            session.get(User, self.patient_id).photo_url = f"/{key}"
+        block_id = self.erase()
+        self.worker()
+        self.worker()
+        with Session(self.engine) as session:
+            block = session.get(PrivacyBlock, block_id)
+            photo = next(file for file in block.files if file["entity"] == "profile_photo")
+            restricted_key = photo["copies"][0]["restricted_key"]
+            self.assertIsNone(session.get(User, self.patient_id).photo_url)
+        self.assertFalse(self.active.exists(key))
+        self.assertEqual(self.restricted.objects[restricted_key], b"avatar")
 
     def test_erasure_api_revokes_credentials_and_hides_documents_immediately(self):
         app = FastAPI()

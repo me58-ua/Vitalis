@@ -1,6 +1,5 @@
 """Exercise schedule migrations and complete chat API against isolated PostgreSQL."""
 import importlib.util
-import tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,7 +15,7 @@ from app.api.deps import get_current_user, get_file_storage
 from app.database import Base, engine, get_db
 from app.main import app
 from app.models import User, UserRole, PatientProfile, ProfessionalProfile, ProfessionalPatient, Appointment, SpontaneousChat, SpontaneousChatMessage
-from app.services.file_storage import LocalFileStorage
+from tests.memory_file_storage import MemoryFileStorage
 from app.repositories.privacy_repository import PrivacyRepository
 
 
@@ -29,7 +28,7 @@ def migration(name):
 
 def check():
     overrides = app.dependency_overrides.copy()
-    with tempfile.TemporaryDirectory() as directory, engine.connect() as connection:
+    with engine.connect() as connection:
         transaction = connection.begin()
         try:
             schema = 'vitalis_chat_check_' + uuid4().hex
@@ -80,7 +79,7 @@ def check():
                         db.rollback(); raise
                 app.dependency_overrides[get_db] = dependency
                 app.dependency_overrides[get_current_user] = lambda: actor
-                storage = LocalFileStorage(directory)
+                storage = MemoryFileStorage()
                 app.dependency_overrides[get_file_storage] = lambda: storage
                 client = TestClient(app)
                 def call(method, path, status, **kwargs):

@@ -1,5 +1,4 @@
 import io
-import tempfile
 import unittest
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -8,7 +7,7 @@ from types import SimpleNamespace
 from app.models import AppointmentStatus, Prescription, UserRole
 from app.schemas.prescriptions import PrescriptionMetadata, PatientPrescriptionResponse
 from pydantic import ValidationError
-from app.services.file_storage import LocalFileStorage
+from tests.memory_file_storage import MemoryFileStorage
 from app.services.prescription_service import (
     PrescriptionAccessError,
     PrescriptionNotFoundError,
@@ -102,8 +101,7 @@ class PrescriptionServiceTests(unittest.TestCase):
         self.appointments = FakeAppointments(self.appointment)
         self.profiles = FakeProfiles(patient_profile, professional_profile)
         self.prescriptions = FakePrescriptions()
-        self.storage_directory = tempfile.TemporaryDirectory()
-        self.storage = LocalFileStorage(self.storage_directory.name)
+        self.storage = MemoryFileStorage()
         self.service = PrescriptionService(
             self.appointments,
             self.profiles,
@@ -115,8 +113,6 @@ class PrescriptionServiceTests(unittest.TestCase):
         self.admin = SimpleNamespace(id=uuid.uuid4(), role=UserRole.ADMIN)
         self.patient = SimpleNamespace(id=self.patient_id, role=UserRole.PATIENT)
 
-    def tearDown(self):
-        self.storage_directory.cleanup()
 
     def upload(self, *args, metadata=None):
         return self.service.upload(*args, metadata=metadata or PrescriptionMetadata(
@@ -209,7 +205,7 @@ class PrescriptionServiceTests(unittest.TestCase):
         self.assertEqual(result.patient_id, self.profiles.patient_profile.id)
         self.assertEqual(result.professional_id, self.profiles.professional_profile.id)
         self.assertEqual(result.notas, "Take once daily")
-        self.assertTrue(self.storage.path_for(result.file_url).is_file())
+        self.assertTrue(self.storage.exists(result.file_url))
 
     def test_upload_is_rejected_after_emission_window(self):
         self.appointment.end_time = self.now - timedelta(hours=9)
@@ -263,7 +259,7 @@ class PrescriptionServiceTests(unittest.TestCase):
 
         self.assertEqual(replacement.id, first.id)
         self.assertEqual(replacement.notas, "Replacement")
-        self.assertEqual(self.storage.path_for(first.file_url).read_bytes(), b"replacement")
+        self.assertEqual(self.storage.objects[first.file_url], b"replacement")
 
     def test_late_request_is_private_until_admin_approval(self):
         from fastapi import FastAPI
@@ -342,7 +338,7 @@ class PrescriptionServiceTests(unittest.TestCase):
         )
 
         result = self.service.download_for_patient(self.appointment_id, self.patient)
-        self.assertEqual(self.storage.path_for(result.file_url).read_bytes(), b"pdf")
+        self.assertEqual(self.storage.objects[result.file_url], b"pdf")
 
         with self.assertRaises(PrescriptionAccessError):
             self.service.download_for_patient(self.appointment_id, SimpleNamespace(id=uuid.uuid4()))
@@ -393,7 +389,7 @@ class PrescriptionServiceTests(unittest.TestCase):
         self.appointment.end_time = self.now - timedelta(days=30)
         result = self.service.download_for_professional(self.professional_id, self.appointment_id, self.professional)
         self.assertEqual(result.id, uploaded.id)
-        self.assertEqual(self.storage.path_for(result.file_url).read_bytes(), b"linked-pdf")
+        self.assertEqual(self.storage.objects[result.file_url], b"linked-pdf")
 
     def test_professional_download_rejects_identity_or_ownership_mismatch(self):
         with self.assertRaises(PrescriptionAccessError):

@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi import BackgroundTasks, HTTPException, UploadFile
 from PIL import Image
@@ -12,6 +12,7 @@ from app.api.deps import get_current_patient, get_current_professional
 from app.api.profiles import (
     change_patient_password,
     get_patient_profile,
+    get_profile_photo,
     update_ai_consent,
     update_patient_profile,
     upload_profile_photo,
@@ -27,6 +28,7 @@ from app.schemas.profiles import (
 )
 from app.schemas.health import AIConsentUpdate
 from app.services.profile_service import InvalidCurrentPasswordError, ProfileService
+from tests.memory_file_storage import MemoryFileStorage
 
 
 class FakeSession:
@@ -51,6 +53,9 @@ class FakeUserRepository:
             setattr(user, field, value)
         self.session.flush()
         return user
+
+    def has_profile_photo(self, user_id, url):
+        return self.user.id == user_id and self.user.photo_url == url
 
 
 class FakeProfileRepository:
@@ -85,6 +90,7 @@ class ProfileTests(unittest.TestCase):
             tel="+34111111111",
             birth_date=None,
             gender=None,
+            photo_url=None,
         )
         self.patient_profile = SimpleNamespace(
             id=uuid.uuid4(), user_id=self.user.id, address=None, blood_type=None,
@@ -105,15 +111,22 @@ class ProfileTests(unittest.TestCase):
         self.assertIsNone(result.address)
 
     def test_profile_upload_normalizes_the_image_and_rejects_invalid_content(self):
+        storage = MemoryFileStorage()
+        privacy = Mock()
         source = BytesIO()
         Image.new("RGB", (800, 400)).save(source, format="PNG")
         source.seek(0)
-        saved = upload_profile_photo(self.user, self.users, UploadFile(source, filename="avatar.png"))
+        saved = upload_profile_photo(self.user, self.users, storage, privacy, UploadFile(source, filename="avatar.png"))
         self.assertTrue(saved.photo_url.startswith(f"/profile-photos/{self.user.id}/"))
-        with Image.open(BytesIO(saved.photo_content)) as photo:
+        key = saved.photo_url.removeprefix("/")
+        with Image.open(BytesIO(storage.objects[key])) as photo:
             self.assertEqual((photo.format, photo.size), ("JPEG", (384, 192)))
+        photo_id = uuid.UUID(key.rsplit("/", 1)[-1].removesuffix(".jpg"))
+        response = get_profile_photo(self.user.id, photo_id, self.users, storage)
+        self.assertEqual(response.headers["Content-Disposition"], "inline")
+        self.assertEqual(response.body, storage.objects[key])
         with self.assertRaises(HTTPException) as error:
-            upload_profile_photo(self.user, self.users, UploadFile(BytesIO(b"not an image"), filename="avatar.jpg"))
+            upload_profile_photo(self.user, self.users, storage, privacy, UploadFile(BytesIO(b"not an image"), filename="avatar.jpg"))
         self.assertEqual(error.exception.status_code, 422)
         self.assertEqual(self.users.session.flush_count, 1)
 

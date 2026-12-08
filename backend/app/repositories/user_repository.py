@@ -87,10 +87,10 @@ class UserRepository:
     def rollback(self) -> None:
         self.session.rollback()
 
-    def get_profile_photo(self, user_id: UUID, photo_url: str) -> bytes | None:
-        return self.session.scalar(select(User.photo_content).where(
+    def has_profile_photo(self, user_id: UUID, photo_url: str) -> bool:
+        return self.session.scalar(select(User.id).where(
             User.id == user_id, User.is_active.is_(True), User.photo_url == photo_url,
-        ))
+        )) is not None
 
     def invalidate_sessions(self, user_id: UUID) -> None:
         # Atomic increment: concurrent logout requests must not lose revocations.

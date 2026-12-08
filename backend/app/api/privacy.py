@@ -106,7 +106,7 @@ def privacy_data(user: CurrentPatient, privacy: Privacy, profiles: Profiles, aud
     response.headers["Cache-Control"] = "no-store"
     AuditService(audits).record(user.id, user.role, AuditAction.READ, "privacy_data", profile.id, user.id)
     return {
-        "account": privacy.snapshot(user, ("password_hash", "session_version", "photo_content")),
+        "account": privacy.snapshot(user, ("password_hash", "session_version")),
         "profile": privacy.snapshot(profile),
         "health": {
             section: [privacy.snapshot(row) for row in rows]

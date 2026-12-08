@@ -1,5 +1,4 @@
 import io
-import tempfile
 import unittest
 import uuid
 from datetime import datetime, timezone
@@ -10,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.api import deps, health_documents
 from app.models import HealthDocumentType, UserRole
-from app.services.file_storage import LocalFileStorage
+from tests.memory_file_storage import MemoryFileStorage
 from app.services.health_document_service import (
     HealthDocumentAccessError,
     HealthDocumentService,
@@ -61,8 +60,7 @@ class HealthDocumentServiceTests(unittest.TestCase):
         self.professional = SimpleNamespace(id=self.professional_user_id, role=UserRole.PROFESSIONAL)
         self.documents = FakeDocuments()
         self.appointments = FakeAppointments()
-        self.storage_directory = tempfile.TemporaryDirectory()
-        self.storage = LocalFileStorage(self.storage_directory.name)
+        self.storage = MemoryFileStorage()
         self.service = HealthDocumentService(
             self.documents,
             FakeProfiles(self.patient_profile),
@@ -71,8 +69,6 @@ class HealthDocumentServiceTests(unittest.TestCase):
             max_file_size=10,
         )
 
-    def tearDown(self):
-        self.storage_directory.cleanup()
 
     def test_patient_can_upload_document_without_appointment(self):
         self.appointments.shared = False
@@ -88,7 +84,7 @@ class HealthDocumentServiceTests(unittest.TestCase):
 
         self.assertEqual(document.patient_id, self.patient_profile.id)
         self.assertEqual(document.tipo, HealthDocumentType.REPORT)
-        self.assertEqual(self.storage.path_for(document.file_url).read_bytes(), b"pdf")
+        self.assertEqual(self.storage.objects[document.file_url], b"pdf")
 
     def test_api_omits_storage_key_and_download_serves_file(self):
         app = FastAPI()

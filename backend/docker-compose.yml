@@ -7,11 +7,5 @@ services:
     restart: unless-stopped
     env_file:
       - .env
-    volumes:
-      - prescription_storage:/app/storage
     ports:
       - "127.0.0.1:8000:8000"
-
-volumes:
-  prescription_storage:
-    name: vitalis_prescriptions

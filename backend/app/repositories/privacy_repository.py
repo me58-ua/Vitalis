@@ -1,4 +1,3 @@
-from base64 import b64encode
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from uuid import UUID
@@ -10,7 +9,7 @@ from app.models import (
     AlcoholLog, Allergy, ChronicCondition, FamilyHistoryEntry, HabitLog, HealthDocument,
     Medication, PatientProfile, User,
     RiskSnapshot, ProfessionalTimeBlock, ProfessionalSchedule, SpontaneousChat, SpontaneousChatMessage,
-    Appointment, AppointmentNote, AppointmentStatusHistory, ChatMessage, Notification,
+    Appointment, AppointmentNote, AppointmentStatusHistory, AuditAction, ChatMessage, Notification,
     Prescription, PrescriptionAuthorization, ProfessionalPatient, VideoSessionEvent,
 )
 from app.config import settings
@@ -18,7 +17,10 @@ from app.models.prescription import LatePrescriptionRequest
 from app.models.privacy_block import PrivacyBlock
 from app.models.password_reset_token import PasswordResetToken
 from app.models.refresh_token import RefreshToken
+from app.repositories.audit_repository import AuditRepository
 from app.repositories.user_repository import UserRepository
+from app.services.audit_service import AuditService
+from app.services.profile_photo_storage import profile_photo_key
 
 
 class PrivacyRepository:
@@ -49,6 +51,9 @@ class PrivacyRepository:
     def archive_account(self, user, patient, professional):
         records = {"accounts": [self.snapshot(user, ("password_hash", "session_version"))]}
         files = []
+        photo = self.photo_file(user.id, user.photo_url)
+        if photo is not None:
+            files.append(photo)
 
         def move(model, condition, file_field=None):
             table = model.__table__
@@ -98,6 +103,20 @@ class PrivacyRepository:
             Notification.recipient_id == user.id, Notification.entity_id.in_([user.id, *related])
         )))
         return self.block(user.id, "erasure", records, files)
+
+    @staticmethod
+    def photo_file(account_id, url):
+        key = profile_photo_key(account_id, url)
+        return {"original_key": key, "entity": "profile_photo", "entity_id": str(account_id)} if key else None
+
+    def block_replaced_photo(self, account_id, url, actor=None):
+        photo = self.photo_file(account_id, url)
+        if photo is not None:
+            block = self.block(account_id, "rectification", {"profile_photo": {"previous_url": url}}, [photo])
+            AuditService(AuditRepository(self.session)).record(
+                actor.id if actor else None, actor.role if actor else None,
+                AuditAction.CREATE, "privacy_data_blocked", block.id,
+            )
 
     def next_block(self, now, excluded):
         eligible = PrivacyBlock.phase != "retained"
@@ -176,7 +195,6 @@ class PrivacyRepository:
         user.email = f"deleted-{suffix}@invalid.local"
         user.tel = "deleted"
         user.photo_url = None
-        user.photo_content = None
         user.gender = None
         user.birth_date = date(1900, 1, 1)
         user.password_hash = "!account-erased!"
@@ -187,8 +205,6 @@ class PrivacyRepository:
 
 
 def json_value(value):
-    if isinstance(value, bytes):
-        return {"base64": b64encode(value).decode("ascii")}
     if isinstance(value, Enum):
         return value.value
     if isinstance(value, (date, datetime)):

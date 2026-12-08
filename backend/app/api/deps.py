@@ -21,8 +21,7 @@ from app.repositories.notification_repository import NotificationRepository
 from app.repositories.alcohol_repository import AlcoholLogRepository
 from app.repositories.family_history_repository import FamilyHistoryRepository
 from app.services.notification_service import NotificationService
-from app.services.file_storage import FileStorage, LocalFileStorage, S3FileStorage
-from app.config import settings
+from app.services.file_storage import FileStorage, S3FileStorage
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
@@ -89,15 +88,10 @@ def get_notification_service(
 
 @lru_cache(maxsize=1)
 def get_file_storage() -> FileStorage:
-    if settings.S3_BUCKET_NAME:
-        return S3FileStorage(
-            endpoint=settings.S3_ENDPOINT_URL,
-            region=settings.S3_REGION,
-            bucket=settings.S3_BUCKET_NAME,
-            access_key_id=settings.S3_ACCESS_KEY_ID,
-            secret_access_key=settings.S3_SECRET_ACCESS_KEY.get_secret_value(),
-        )
-    return LocalFileStorage(settings.FILE_STORAGE_PATH)
+    storage = S3FileStorage.active()
+    if storage is None:
+        raise HTTPException(status_code=503, detail="FILE_STORAGE_UNAVAILABLE")
+    return storage
 
 
 def get_current_user(

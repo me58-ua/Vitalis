@@ -13,6 +13,7 @@ from app.api.deps import (
     get_user_repository,
     get_notification_service,
     get_privacy_repository,
+    get_file_storage,
 )
 from app.models import AuditAction, User
 from app.core.rate_limit import patient_password_change_limiter
@@ -42,6 +43,7 @@ from app.services.profile_service import (
 )
 from app.services.profile_change_service import ProfileChangeValidation
 from app.services.privacy_service import PrivacyAccountNotFoundError, PrivacyRequestConflictError, PrivacyService
+from app.services.file_storage import FileStorage
 
 
 router = APIRouter(tags=["profiles"])
@@ -51,6 +53,7 @@ Users = Annotated[UserRepository, Depends(get_user_repository)]
 Profiles = Annotated[ProfileRepository, Depends(get_profile_repository)]
 Audits = Annotated[AuditRepository, Depends(get_audit_repository)]
 Privacy = Annotated[PrivacyRepository, Depends(get_privacy_repository)]
+Storage = Annotated[FileStorage, Depends(get_file_storage)]
 PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
 PROFILE_PHOTO_MAX_PIXELS = 16_000_000
 
@@ -59,6 +62,8 @@ PROFILE_PHOTO_MAX_PIXELS = 16_000_000
 def upload_profile_photo(
     current_user: Annotated[User, Depends(get_current_user)],
     users: Users,
+    storage: Storage,
+    privacy: Privacy,
     file: UploadFile = File(...),
 ) -> User:
     raw = file.file.read(PROFILE_PHOTO_MAX_BYTES + 1)
@@ -76,19 +81,30 @@ def upload_profile_photo(
         raise HTTPException(413, detail="PROFILE_PHOTO_TOO_LARGE") from None
     except (OSError, ValueError, SyntaxError):
         raise HTTPException(422, detail="PROFILE_PHOTO_INVALID") from None
-    url = f"/profile-photos/{current_user.id}/{uuid4()}.jpg"
-    return users.update(current_user, {"photo_url": url, "photo_content": output.getvalue()})
+    key = f"profile-photos/{current_user.id}/{uuid4()}.jpg"
+    output.seek(0)
+    storage.save(output, key, PROFILE_PHOTO_MAX_BYTES)
+    try:
+        privacy.block_replaced_photo(current_user.id, current_user.photo_url, current_user)
+        return users.update(current_user, {"photo_url": f"/{key}"})
+    except Exception:
+        storage.delete(key)
+        raise
 
 
 @router.get("/profile-photos/{user_id}/{photo_id}.jpg", response_class=Response, include_in_schema=False)
-def get_profile_photo(user_id: UUID, photo_id: UUID, users: Users) -> Response:
-    photo = users.get_profile_photo(user_id, f"/profile-photos/{user_id}/{photo_id}.jpg")
-    if photo is None:
+def get_profile_photo(user_id: UUID, photo_id: UUID, users: Users, storage: Storage) -> Response:
+    key = f"profile-photos/{user_id}/{photo_id}.jpg"
+    if not users.has_profile_photo(user_id, f"/{key}"):
         raise HTTPException(404, detail="PROFILE_PHOTO_NOT_FOUND")
-    return Response(photo, media_type="image/jpeg", headers={
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-    })
+    try:
+        return storage.download(key, f"{photo_id}.jpg", media_type="image/jpeg", headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+        })
+    except FileNotFoundError:
+        raise HTTPException(404, detail="PROFILE_PHOTO_NOT_FOUND") from None
 
 
 @router.get("/patients/me/profile", response_model=PatientProfileResponse)

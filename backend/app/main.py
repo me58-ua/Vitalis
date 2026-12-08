@@ -21,7 +21,7 @@ from app.repositories.user_repository import UserRepository
 from app.repositories.video_session_repository import VideoSessionRepository
 from app.services.notification_dispatcher import NotificationDispatcher
 from app.services.video_service import VideoService
-from app.api.deps import get_file_storage
+from app.services.file_storage import S3FileStorage
 from app.services.privacy_worker import process_privacy_blocks
 
 
@@ -39,28 +39,32 @@ async def _video_no_show_loop() -> None:
         await asyncio.sleep(60)
 
 
+def _dispatch_notifications() -> None:
+    with SessionLocal.begin() as db:
+        NotificationDispatcher(
+            NotificationRepository(db),
+            UserRepository(db),
+            AppointmentRepository(db),
+        ).run_once()
+
+
 async def _notification_loop() -> None:
     while True:
-        db = SessionLocal()
         try:
-            NotificationDispatcher(
-                NotificationRepository(db),
-                UserRepository(db),
-                AppointmentRepository(db),
-            ).run_once()
-            db.commit()
+            await asyncio.to_thread(_dispatch_notifications)
         except Exception:
             logging.exception("Notification dispatcher iteration failed")
-            db.rollback()
-        finally:
-            db.close()
         await asyncio.sleep(60)
+
+
+def _process_privacy_blocks() -> None:
+    process_privacy_blocks(S3FileStorage.active())
 
 
 async def _privacy_loop() -> None:
     while True:
         try:
-            await asyncio.to_thread(process_privacy_blocks, get_file_storage())
+            await asyncio.to_thread(_process_privacy_blocks)
         except Exception:
             logging.error("Privacy worker cycle failed")
         await asyncio.sleep(60)

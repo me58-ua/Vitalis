@@ -1,14 +1,13 @@
-# Almacenamiento de archivos: define la interfaz y la implementación local para guardar y resolver rutas.
 from mimetypes import guess_type
-from pathlib import Path
-from tempfile import SpooledTemporaryFile
 from typing import BinaryIO, Protocol
 from urllib.parse import quote
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
-from starlette.responses import FileResponse, Response, StreamingResponse
+from starlette.responses import Response, StreamingResponse
+
+from app.config import settings
 
 
 class FileStorage(Protocol):
@@ -24,58 +23,17 @@ class FileStorage(Protocol):
     ) -> Response: ...
 
 
-class LocalFileStorage:
-    def __init__(self, root: str | Path):
-        self.root = Path(root)
-
-    def save(self, source: BinaryIO, key: str, max_size: int) -> None:
-        destination = self.path_for(key)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        total = 0
-        try:
-            with destination.open("wb") as target:
-                while chunk := source.read(1024 * 1024):
-                    total += len(chunk)
-                    if total > max_size:
-                        break
-                    target.write(chunk)
-            if total > max_size:
-                destination.unlink(missing_ok=True)
-                raise ValueError("File exceeds the maximum allowed size")
-        except Exception:
-            destination.unlink(missing_ok=True)
-            raise
-
-    def path_for(self, key: str) -> Path:
-        path = (self.root / key).resolve()
-        root = self.root.resolve()
-        if root not in path.parents:
-            raise ValueError("Invalid storage key")
-        return path
-
-    def exists(self, key: str) -> bool:
-        return self.path_for(key).is_file()
-
-    def delete(self, key: str) -> None:
-        self.path_for(key).unlink(missing_ok=True)
-
-    def versions(self, key: str):
-        return [(None, False)] if self.exists(key) else []
-
-    def read_version(self, key: str, version_id):
-        return self.path_for(key).open("rb")
-
-    def delete_version(self, key: str, version_id):
-        self.delete(key)
-
-    def download(
-        self, key: str, filename: str, *, media_type: str | None = None,
-        headers: dict[str, str] | None = None,
-    ) -> FileResponse:
-        return FileResponse(self.path_for(key), filename=filename, media_type=media_type, headers=headers)
-
-
 class S3FileStorage:
+    @classmethod
+    def active(cls):
+        if not settings.S3_BUCKET_NAME:
+            return None
+        return cls(
+            endpoint=settings.S3_ENDPOINT_URL, region=settings.S3_REGION, bucket=settings.S3_BUCKET_NAME,
+            access_key_id=settings.S3_ACCESS_KEY_ID,
+            secret_access_key=settings.S3_SECRET_ACCESS_KEY.get_secret_value(),
+        )
+
     def __init__(self, *, endpoint: str, region: str, bucket: str, access_key_id: str, secret_access_key: str):
         self.bucket = bucket
         self.client = boto3.client(
@@ -92,15 +50,10 @@ class S3FileStorage:
         )
 
     def save(self, source: BinaryIO, key: str, max_size: int) -> None:
-        with SpooledTemporaryFile(max_size=1024 * 1024) as payload:
-            total = 0
-            while chunk := source.read(1024 * 1024):
-                total += len(chunk)
-                if total > max_size:
-                    raise ValueError("File exceeds the maximum allowed size")
-                payload.write(chunk)
-            payload.seek(0)
-            self.client.put_object(Bucket=self.bucket, Key=key, Body=payload, ContentLength=total)
+        payload = source.read(max_size + 1)
+        if len(payload) > max_size:
+            raise ValueError("File exceeds the maximum allowed size")
+        self.client.put_object(Bucket=self.bucket, Key=key, Body=payload, ContentLength=len(payload))
 
     def exists(self, key: str) -> bool:
         try:
@@ -159,8 +112,8 @@ class S3FileStorage:
             stream(),
             media_type=media_type or guess_type(filename)[0] or "application/octet-stream",
             headers={
-                **(headers or {}),
                 "Content-Length": str(result["ContentLength"]),
                 "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
+                **(headers or {}),
             },
         )

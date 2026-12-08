@@ -26,7 +26,6 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GOOGLE_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.8-flash"
-    FILE_STORAGE_PATH: str = "storage"
     S3_ENDPOINT_URL: str = ""
     S3_REGION: str = ""
     S3_BUCKET_NAME: str = ""

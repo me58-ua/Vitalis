@@ -5,6 +5,7 @@ from app.core.security import hash_password
 from app.models import PatientProfile, ProfessionalProfile, ProfessionalApprovalStatus, User, UserRole
 from app.repositories.user_repository import UserRepository, user_identifier_conflict_code
 from app.repositories.audit_repository import AuditRepository
+from app.repositories.privacy_repository import PrivacyRepository
 from app.schemas.users import AdminUserCreate, AdminUserUpdate
 from app.models import AuditAction
 from app.services.audit_service import AuditService
@@ -78,8 +79,6 @@ class AdminUserService:
         if user.password_hash == "!account-erased!":
             raise AdminUserValidationError("ACCOUNT_ERASED")
         values = data.model_dump(exclude_unset=True)
-        if "photo_url" in values and values["photo_url"] != user.photo_url:
-            values["photo_content"] = None
         patient = values.pop("patient_profile", None)
         professional = values.pop("professional_profile", None)
         role = data.role or user.role
@@ -99,6 +98,8 @@ class AdminUserService:
         if password is not None:
             values["password_hash"] = hash_password(password)
         try:
+            if "photo_url" in values and values["photo_url"] != user.photo_url:
+                PrivacyRepository(self.users.session).block_replaced_photo(user.id, user.photo_url, actor)
             if role == UserRole.PATIENT:
                 if user.patient_profile is None:
                     user.patient_profile = PatientProfile(birth_date=data.birth_date or user.birth_date)
@@ -132,6 +133,7 @@ class AdminUserService:
         if user.password_hash == "!account-erased!":
             raise AdminUserDeleteConflictError("Account is retained for privacy audit")
         try:
+            PrivacyRepository(self.users.session).block_replaced_photo(user.id, user.photo_url, actor)
             self.users.delete(user)
             if actor is not None:
                 self.audit.record(

@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from tempfile import SpooledTemporaryFile
+from io import BytesIO
 
 from app.config import settings
 from app.database import SessionLocal
@@ -9,13 +9,10 @@ from app.models import AuditAction
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.privacy_repository import PrivacyRepository
 from app.services.audit_service import AuditService
-from app.services.file_storage import LocalFileStorage, S3FileStorage
+from app.services.file_storage import S3FileStorage
 
 
-def restricted_storage(active):
-    if isinstance(active, LocalFileStorage):
-        root = active.root.resolve()
-        return LocalFileStorage(root.with_name(root.name + "-restricted"))
+def restricted_storage():
     if not settings.RESTRICTED_STORAGE_BUCKET:
         raise RuntimeError("Restricted object storage is not configured")
     return S3FileStorage(
@@ -46,7 +43,7 @@ def restricted_copy(active, restricted, block_id, file, version):
     key = f"blocked/{block_id}/{token}"
     digest = sha256()
     size = 0
-    with active.read_version(original_key, version) as source, SpooledTemporaryFile(max_size=1024 * 1024) as payload:
+    with active.read_version(original_key, version) as source, BytesIO() as payload:
         while chunk := source.read(1024 * 1024):
             digest.update(chunk)
             size += len(chunk)
@@ -67,10 +64,15 @@ def restricted_copy(active, restricted, block_id, file, version):
 
 
 def advance_block(block, session, active, audit):
-    restricted = restricted_storage(active) if block.files else None
+    if block.files and active is None:
+        raise RuntimeError("Active object storage is not configured")
+    restricted = restricted_storage() if block.files else None
     if block.phase == "copy":
         copied = []
         for file in block.files:
+            if file["original_key"] is None:
+                copied.append(file)
+                continue
             entries = object_versions(active, file["original_key"])
             copies = {copy["original_version_id"]: copy for copy in file.get("copies", ())}
             versions = {version for version, marker in entries if not marker}
@@ -80,8 +82,8 @@ def advance_block(block, session, active, audit):
                 copies[version] = restricted_copy(active, restricted, block.id, file, version)
             copied.append({
                 **file, "copies": list(copies.values()),
-                "original_bucket": getattr(active, "bucket", "local"),
-                "restricted_bucket": getattr(restricted, "bucket", "local-restricted"),
+                "original_bucket": active.bucket,
+                "restricted_bucket": restricted.bucket,
             })
         block.files = copied
         block.phase = "remove_active"
@@ -89,6 +91,8 @@ def advance_block(block, session, active, audit):
     elif block.phase == "remove_active":
         for file in block.files:
             key = file["original_key"]
+            if key is None:
+                continue
             verified = set()
             for copy in file["copies"]:
                 if checksum(restricted, copy["restricted_key"], copy["restricted_version_id"]) != copy["integrity_checksum"]:

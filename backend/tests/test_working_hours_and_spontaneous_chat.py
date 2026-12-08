@@ -1,5 +1,4 @@
 import unittest
-import tempfile
 from datetime import datetime, time, timezone
 from io import BytesIO
 from types import SimpleNamespace
@@ -15,7 +14,7 @@ from app.api.deps import get_current_user, get_audit_repository, get_file_storag
 from app.database import get_db
 from app.models import EmailStatus, UserRole, SpontaneousChat
 from app.schemas.working_hours import WorkingHoursCreate, WorkingHoursUpdate, WorkingHoursBatch, WorkingHoursBatchDelete
-from app.services.file_storage import LocalFileStorage
+from tests.memory_file_storage import MemoryFileStorage
 from app.services.notification_service import NotificationService
 from app.services.working_hours_service import WorkingHoursService, SpontaneousChatAvailabilityService
 from app.services.spontaneous_chat_service import SpontaneousChatService, SpontaneousChatError
@@ -88,11 +87,9 @@ class SpontaneousChatTests(unittest.TestCase):
         self.repo.open_for_pair.return_value = None
         self.repo.save.side_effect = lambda row: row
         self.availability.get.return_value = {'available': True}
-        self.directory = tempfile.TemporaryDirectory()
-        self.storage = LocalFileStorage(self.directory.name)
+        self.storage = MemoryFileStorage()
         self.service = SpontaneousChatService(self.repo, self.hours, self.availability, self.storage, self.audits)
 
-    def tearDown(self): self.directory.cleanup()
 
     def test_patient_start_creates_chat_without_assignment_or_appointment(self):
         result = self.service.start(self.patient, self.professional.id)
@@ -136,7 +133,7 @@ class SpontaneousChatTests(unittest.TestCase):
             upload = SimpleNamespace(filename='../../imagen.png', content_type=mime, file=BytesIO(data))
             message = self.service.send(self.chat.id, user, uuid4(), '', upload)
             self.assertEqual(message.file_name, 'imagen.png')
-            self.assertEqual(self.storage.path_for(message.file_key).read_bytes(), data)
+            self.assertEqual(self.storage.objects[message.file_key], data)
             self.repo.existing_message.return_value = message
             self.availability.get.return_value = {'available': False}
             self.assertIs(self.service.send(self.chat.id, user, message.client_id, '', upload), message)
@@ -170,7 +167,7 @@ class SpontaneousChatTests(unittest.TestCase):
         self.repo.save.side_effect = RuntimeError('database failed')
         upload = SimpleNamespace(filename='a.pdf', content_type='application/pdf', file=BytesIO(b'%PDF-1.4 fixture'))
         with self.assertRaises(RuntimeError): self.service.send(self.chat.id, self.patient, uuid4(), '', upload)
-        self.assertEqual(list(self.storage.root.rglob('*.pdf')), [])
+        self.assertEqual(self.storage.objects, {})
 
     def test_closing_is_allowed_outside_hours_and_idempotent(self):
         self.availability.get.return_value = {'available': False}
