@@ -1,42 +1,125 @@
+from base64 import b64encode
+from datetime import date, datetime, timedelta, timezone
+from enum import Enum
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models import (
     AlcoholLog, Allergy, ChronicCondition, FamilyHistoryEntry, HabitLog, HealthDocument,
     Medication, PatientProfile, User,
     RiskSnapshot, ProfessionalTimeBlock, ProfessionalSchedule, SpontaneousChat, SpontaneousChatMessage,
+    Appointment, AppointmentNote, AppointmentStatusHistory, ChatMessage, Notification,
+    Prescription, PrescriptionAuthorization, ProfessionalPatient, VideoSessionEvent,
 )
+from app.config import settings
+from app.models.prescription import LatePrescriptionRequest
+from app.models.privacy_block import PrivacyBlock
 from app.models.password_reset_token import PasswordResetToken
 from app.models.refresh_token import RefreshToken
+from app.repositories.user_repository import UserRepository
 
 
 class PrivacyRepository:
     def __init__(self, session: Session):
         self.session = session
 
-    def erase_spontaneous_chats(self, user_id):
-        chats = select(SpontaneousChat.id).where((SpontaneousChat.patient_id == user_id) | (SpontaneousChat.professional_id == user_id))
-        keys = list(self.session.scalars(select(SpontaneousChatMessage.file_key).where(
-            SpontaneousChatMessage.chat_id.in_(chats), SpontaneousChatMessage.file_key.is_not(None))))
-        self.session.execute(delete(SpontaneousChat).where(SpontaneousChat.id.in_(chats)))
-        self.session.flush()
-        return keys
+    @staticmethod
+    def snapshot(row, exclude=()):
+        return {
+            column.key: json_value(getattr(row, column.key))
+            for column in row.__mapper__.column_attrs if column.key not in exclude
+        }
 
-    def erase_patient_health(self, patient_id: UUID) -> list[str]:
-        documents = list(
-            self.session.scalars(select(HealthDocument).where(HealthDocument.patient_id == patient_id))
+    def lock_account(self, account_id):
+        return UserRepository(self.session).lock_by_id(account_id)
+
+    def block(self, account_id, reason, records, files=()):
+        now = datetime.now(timezone.utc)
+        block = PrivacyBlock(
+            account_id=account_id, reason=reason, blocked_at=now, retry_at=now,
+            destruction_due_at=now + timedelta(days=settings.BLOCKED_OBJECT_RETENTION_DAYS),
+            records=records, files=list(files), phase="copy" if files else "retained",
         )
-        for model in (Allergy, ChronicCondition, Medication, HabitLog, AlcoholLog, FamilyHistoryEntry, HealthDocument, RiskSnapshot):
-            self.session.execute(delete(model).where(model.patient_id == patient_id))
+        self.session.add(block)
         self.session.flush()
-        return [document.file_url for document in documents]
+        return block
+
+    def archive_account(self, user, patient, professional):
+        records = {"accounts": [self.snapshot(user, ("password_hash", "session_version"))]}
+        files = []
+
+        def move(model, condition, file_field=None):
+            table = model.__table__
+            rows = self.session.execute(delete(table).where(condition).returning(*table.c)).mappings()
+            for row in rows:
+                record = {key: json_value(value) for key, value in row.items()}
+                records.setdefault(table.name, []).append(record)
+                key = record.get(file_field) if file_field else None
+                if model is LatePrescriptionRequest:
+                    key = (record.get("draft") or {}).get("file_url")
+                if key:
+                    files.append({"original_key": key, "entity": table.name, "entity_id": record["id"]})
+            return [record["id"] for record in records.get(table.name, [])]
+
+        appointments = or_(Appointment.patient_id == user.id, Appointment.professional_id == user.id)
+        appointment_ids = list(self.session.scalars(
+            select(Appointment.id).where(appointments).order_by(Appointment.id).with_for_update()
+        ))
+        chats = or_(SpontaneousChat.patient_id == user.id, SpontaneousChat.professional_id == user.id)
+        chat_ids = list(self.session.scalars(
+            select(SpontaneousChat.id).where(chats).order_by(SpontaneousChat.id).with_for_update()
+        ))
+        related = [*appointment_ids, *chat_ids]
+        for model, file_field in (
+            (AppointmentNote, None), (AppointmentStatusHistory, None), (VideoSessionEvent, None),
+            (ChatMessage, "file_key"), (Prescription, "file_url"), (PrescriptionAuthorization, None),
+            (LatePrescriptionRequest, None),
+        ):
+            related.extend(UUID(value) for value in move(model, model.appointment_id.in_(appointment_ids), file_field))
+        move(Appointment, Appointment.id.in_(appointment_ids))
+        move(SpontaneousChatMessage, SpontaneousChatMessage.chat_id.in_(chat_ids), "file_key")
+        move(SpontaneousChat, SpontaneousChat.id.in_(chat_ids))
+        move(ProfessionalPatient, or_(
+            ProfessionalPatient.patient_id == user.id, ProfessionalPatient.professional_id == user.id
+        ))
+        if patient is not None:
+            records["patient_profiles"] = [self.snapshot(patient, ("onboarding_state",))]
+            for model in (Allergy, ChronicCondition, Medication, HabitLog, AlcoholLog,
+                          FamilyHistoryEntry, HealthDocument, RiskSnapshot):
+                move(model, model.patient_id == patient.id, "file_url" if model is HealthDocument else None)
+            related.extend(UUID(record["id"]) for record in records.get("health_documents", []))
+            related.append(patient.id)
+        if professional is not None:
+            records["professional_profiles"] = [self.snapshot(professional)]
+            related.append(professional.id)
+        self.session.execute(delete(Notification).where(or_(
+            Notification.recipient_id == user.id, Notification.entity_id.in_([user.id, *related])
+        )))
+        return self.block(user.id, "erasure", records, files)
+
+    def next_block(self, now, excluded):
+        eligible = PrivacyBlock.phase != "retained"
+        if settings.BLOCKED_DATA_PURGE_ENABLED:
+            eligible = or_(eligible, (PrivacyBlock.destruction_due_at <= now) & PrivacyBlock.hold_reference.is_(None))
+        return self.session.scalar(
+            select(PrivacyBlock)
+            .where(eligible, PrivacyBlock.retry_at <= now, PrivacyBlock.id.not_in(excluded))
+            .order_by(PrivacyBlock.retry_at, PrivacyBlock.id).with_for_update(skip_locked=True).limit(1)
+        )
+
+    def remove_risk_history(self, profile_id):
+        table = RiskSnapshot.__table__
+        rows = self.session.execute(delete(table).where(table.c.patient_id == profile_id).returning(*table.c))
+        return [{key: json_value(value) for key, value in row.items()} for row in rows.mappings()]
 
     def anonymize_patient_profile(self, profile: PatientProfile) -> None:
         profile.address = None
         profile.blood_type = None
+        profile.timezone = "Europe/Madrid"
         profile.onboarding_completed = False
+        profile.onboarding_state = {}
         profile.share_health_data = False
         profile.ai_processing_consent = False
         profile.ai_processing_consent_at = None
@@ -63,6 +146,9 @@ class PrivacyRepository:
         profile.practice_address = None
         profile.practice_phone = None
         profile.license_number = f"deleted-{profile.user_id.hex[:12]}"
+        profile.rejection_reason = None
+        profile.reviewed_at = None
+        profile.reviewed_by = None
         profile.is_accepting_new_patients = False
         profile.telehealth_enabled = False
         self.session.execute(delete(ProfessionalTimeBlock).where(ProfessionalTimeBlock.professional_id == profile.user_id))
@@ -92,8 +178,21 @@ class PrivacyRepository:
         user.photo_url = None
         user.photo_content = None
         user.gender = None
+        user.birth_date = date(1900, 1, 1)
         user.password_hash = "!account-erased!"
         user.is_active = False
         user.terms_accepted = False
         user.session_version += 1
         self.session.flush()
+
+
+def json_value(value):
+    if isinstance(value, bytes):
+        return {"base64": b64encode(value).decode("ascii")}
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, UUID):
+        return str(value)
+    return value

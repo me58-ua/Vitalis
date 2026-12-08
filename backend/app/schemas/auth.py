@@ -72,6 +72,15 @@ class UserRegisterRequest(BaseModel):
             raise ValueError("terms and conditions must be accepted")
         return value
 
+    @field_validator("birth_date")
+    @classmethod
+    def require_consent_age(cls, value: date) -> date:
+        today = date.today()
+        age = today.year - value.year - ((today.month, today.day) < (value.month, value.day))
+        if age < 14:
+            raise ValueError("PARENTAL_CONSENT_REQUIRED")
+        return value
+
     @model_validator(mode="after")
     def validate_role_fields(self) -> "UserRegisterRequest":
         if self.role == UserRole.ADMIN:

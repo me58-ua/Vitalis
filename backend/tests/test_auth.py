@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from fastapi import FastAPI, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -47,6 +48,9 @@ class FakeUserRepository:
 
     def get_by_id(self, user_id):
         return next((user for user in self.users.values() if user.id == user_id), None)
+
+    def lock_by_id(self, user_id):
+        return self.get_by_id(user_id)
 
     def create(self, user):
         user.id = uuid.uuid4()
@@ -92,6 +96,11 @@ class AuthTests(unittest.TestCase):
             gender=None,
             terms_accepted=True,
         )
+
+    def test_self_registration_requires_parental_consent_below_fourteen(self):
+        data = {**self.data.model_dump(), "birth_date": date.today()}
+        with self.assertRaisesRegex(ValidationError, "PARENTAL_CONSENT_REQUIRED"):
+            UserRegisterRequest.model_validate(data)
 
     def test_password_is_hashed_and_verifies(self):
         password_hash = hash_password("StrongPass123!")

@@ -21,6 +21,8 @@ from app.repositories.user_repository import UserRepository
 from app.repositories.video_session_repository import VideoSessionRepository
 from app.services.notification_dispatcher import NotificationDispatcher
 from app.services.video_service import VideoService
+from app.api.deps import get_file_storage
+from app.services.privacy_worker import process_privacy_blocks
 
 
 def _expire_video_no_shows() -> None:
@@ -55,16 +57,27 @@ async def _notification_loop() -> None:
         await asyncio.sleep(60)
 
 
+async def _privacy_loop() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(process_privacy_blocks, get_file_storage())
+        except Exception:
+            logging.error("Privacy worker cycle failed")
+        await asyncio.sleep(60)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     task = asyncio.create_task(_notification_loop())
     no_show_task = asyncio.create_task(_video_no_show_loop())
+    privacy_task = asyncio.create_task(_privacy_loop())
     try:
         yield
     finally:
         task.cancel()
         no_show_task.cancel()
-        await asyncio.gather(task, no_show_task, return_exceptions=True)
+        privacy_task.cancel()
+        await asyncio.gather(task, no_show_task, privacy_task, return_exceptions=True)
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
 

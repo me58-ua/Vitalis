@@ -1,6 +1,6 @@
 from functools import lru_cache
 from typing import Annotated
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -103,6 +103,7 @@ def get_file_storage() -> FileStorage:
 def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     users: Annotated[UserRepository, Depends(get_user_repository)],
+    request: Request,
 ) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -110,7 +111,13 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        return AuthService(users).get_current_user(token)
+        auth = AuthService(users)
+        user = auth.get_current_user(token)
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            if users.lock_by_id(user.id) is None:
+                raise credentials_exception
+            return auth.get_current_user(token)
+        return user
     except InvalidAccessTokenError:
         raise credentials_exception
 

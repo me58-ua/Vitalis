@@ -59,6 +59,15 @@ class LocalFileStorage:
     def delete(self, key: str) -> None:
         self.path_for(key).unlink(missing_ok=True)
 
+    def versions(self, key: str):
+        return [(None, False)] if self.exists(key) else []
+
+    def read_version(self, key: str, version_id):
+        return self.path_for(key).open("rb")
+
+    def delete_version(self, key: str, version_id):
+        self.delete(key)
+
     def download(
         self, key: str, filename: str, *, media_type: str | None = None,
         headers: dict[str, str] | None = None,
@@ -103,15 +112,30 @@ class S3FileStorage:
         return True
 
     def delete(self, key: str) -> None:
-        # B2 retains prior versions when deleting by key alone.
+        versions = self.versions(key)
+        if not versions and self.exists(key):
+            versions = [(None, False)]
+        for version, _ in versions:
+            self.delete_version(key, version)
+
+    def versions(self, key: str):
         versions = []
         paginator = self.client.get_paginator("list_object_versions")
         for page in paginator.paginate(Bucket=self.bucket, Prefix=key):
-            for entry in page.get("Versions", []) + page.get("DeleteMarkers", []):
-                if entry["Key"] == key:
-                    versions.append(entry["VersionId"])
-        for version in versions:
-            self.client.delete_object(Bucket=self.bucket, Key=key, VersionId=version)
+            for group in ("Versions", "DeleteMarkers"):
+                versions.extend(
+                    (entry["VersionId"], group == "DeleteMarkers") for entry in page.get(group, ())
+                    if entry["Key"] == key
+                )
+        return versions
+
+    def read_version(self, key: str, version_id):
+        args = {"VersionId": version_id} if version_id is not None else {}
+        return self.client.get_object(Bucket=self.bucket, Key=key, **args)["Body"]
+
+    def delete_version(self, key: str, version_id):
+        args = {"VersionId": version_id} if version_id is not None else {}
+        self.client.delete_object(Bucket=self.bucket, Key=key, **args)
 
     def download(
         self, key: str, filename: str, *, media_type: str | None = None,

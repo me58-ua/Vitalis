@@ -12,12 +12,14 @@ from app.api.deps import (
     get_profile_repository,
     get_user_repository,
     get_notification_service,
+    get_privacy_repository,
 )
 from app.models import AuditAction, User
 from app.core.rate_limit import patient_password_change_limiter
 from app.api.deps import get_audit_repository
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.profile_repository import ProfileRepository
+from app.repositories.privacy_repository import PrivacyRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import UserResponse
 from app.schemas.profiles import (
@@ -39,6 +41,7 @@ from app.services.profile_service import (
     ProfileService,
 )
 from app.services.profile_change_service import ProfileChangeValidation
+from app.services.privacy_service import PrivacyAccountNotFoundError, PrivacyRequestConflictError, PrivacyService
 
 
 router = APIRouter(tags=["profiles"])
@@ -47,6 +50,7 @@ CurrentProfessional = Annotated[User, Depends(get_current_professional)]
 Users = Annotated[UserRepository, Depends(get_user_repository)]
 Profiles = Annotated[ProfileRepository, Depends(get_profile_repository)]
 Audits = Annotated[AuditRepository, Depends(get_audit_repository)]
+Privacy = Annotated[PrivacyRepository, Depends(get_privacy_repository)]
 PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
 PROFILE_PHOTO_MAX_PIXELS = 16_000_000
 
@@ -100,11 +104,24 @@ def update_patient_profile(
     data: PatientProfileUpdate,
     current_user: CurrentPatient,
     profiles: Profiles,
+    privacy: Privacy = None,
+    audits: Audits = None,
 ):
     if data.model_fields_set & {'height_cm', 'weight_kg', 'blood_type'}:
         raise HTTPException(status_code=409, detail='Actualiza tus datos de salud mediante el asistente IA y confirma el resumen.')
     try:
+        if privacy is not None:
+            corrections = data.model_dump(
+                exclude_unset=True, include={"address", "timezone", "birth_date", "sex_at_birth"}
+            )
+            if corrections.get("timezone", "") is None:
+                raise HTTPException(422, detail="REQUIRED_RECTIFICATION_VALUE")
+            PrivacyService(privacy, profiles, audits).rectify(current_user, corrections, {})
         return ProfileService(None, profiles).update_patient_profile(current_user, data)
+    except PrivacyRequestConflictError as error:
+        raise HTTPException(409, detail=str(error)) from error
+    except PrivacyAccountNotFoundError as error:
+        raise HTTPException(404, detail=str(error)) from error
     except ProfileNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
 
@@ -133,8 +150,18 @@ def update_ai_consent(
 
 
 @router.patch("/patients/me", response_model=UserResponse)
-def update_patient(data: BasicUserUpdate, current_user: CurrentPatient, users: Users):
-    return ProfileService(users, None).update_basic_user(current_user, data)
+def update_patient(data: BasicUserUpdate, current_user: CurrentPatient, profiles: Profiles, privacy: Privacy, audits: Audits):
+    values = data.model_dump(exclude_unset=True)
+    if any(field in values and values[field] is None for field in ("name", "tel", "birth_date")):
+        raise HTTPException(422, detail="REQUIRED_RECTIFICATION_VALUE")
+    try:
+        service = PrivacyService(privacy, profiles, audits)
+        service.rectify(current_user, {}, values)
+    except PrivacyRequestConflictError as error:
+        raise HTTPException(409, detail=str(error)) from error
+    except PrivacyAccountNotFoundError as error:
+        raise HTTPException(404, detail=str(error)) from error
+    return current_user
 
 
 @router.post("/patients/me/change-password", status_code=status.HTTP_204_NO_CONTENT)

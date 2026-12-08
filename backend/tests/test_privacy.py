@@ -1,142 +1,203 @@
 import tempfile
 import unittest
-import uuid
-from types import SimpleNamespace
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
 
-from app.models import UserRole
-from app.services.file_storage import LocalFileStorage
-from app.services.privacy_service import PrivacyService
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import MetaData, create_engine, event, select
+from sqlalchemy.dialects.postgresql import ExcludeConstraint
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
-
-class FakePrivacyRepository:
-    def erase_spontaneous_chats(self, user_id):
-        return []
-    def __init__(self, document_keys=None):
-        self.document_keys = document_keys or []
-        self.erased_patient_id = None
-        self.revoked_user_id = None
-
-    def erase_patient_health(self, patient_id):
-        self.erased_patient_id = patient_id
-        return self.document_keys
-
-    def anonymize_patient_profile(self, profile):
-        profile.address = None
-        profile.blood_type = None
-        profile.share_health_data = False
-
-    def anonymize_professional_profile(self, profile):
-        profile.specialty = "Cuenta eliminada"
-        profile.license_number = f"deleted-{profile.user_id.hex[:12]}"
-        profile.is_accepting_new_patients = False
-        profile.telehealth_enabled = False
-
-    def revoke_user_sessions(self, user_id):
-        self.revoked_user_id = user_id
-
-    def anonymize_user(self, user):
-        user.name = "Cuenta eliminada"
-        user.is_active = False
-        user.session_version += 1
-
-
-class FakeProfiles:
-    def __init__(self, patient=None, professional=None):
-        self.patient = patient
-        self.professional = professional
-
-    def get_patient(self, user_id):
-        return self.patient if self.patient and self.patient.user_id == user_id else None
-
-    def get_professional(self, user_id):
-        return self.professional if self.professional and self.professional.user_id == user_id else None
-
-
-class FakeAuditRepository:
-    def __init__(self):
-        self.logs = []
-
-    def create(self, log):
-        self.logs.append(log)
-        return log
+from app.api import health_documents, privacy
+from app.api.deps import get_file_storage
+from app.database import Base, get_db
+from app.models import Appointment, AppointmentNote, ChatMessage, HealthDocument, PatientProfile, User, UserRole
+from app.models.privacy_block import PrivacyBlock
+from app.repositories.audit_repository import AuditRepository
+from app.repositories.privacy_repository import PrivacyRepository
+from app.repositories.profile_repository import ProfileRepository
+from app.repositories.user_repository import UserRepository
+from app.services.auth_service import AuthService
+from app.services.file_storage import LocalFileStorage, S3FileStorage
+from app.services.privacy_service import PrivacyRequestConflictError, PrivacyService
+from app.services.privacy_worker import process_privacy_blocks, restricted_storage
 
 
 class PrivacyServiceTests(unittest.TestCase):
     def setUp(self):
-        self.user_id = uuid.uuid4()
-        self.profile = SimpleNamespace(
-            id=uuid.uuid4(), user_id=self.user_id, address="Address", blood_type="A+", share_health_data=True
-        )
-        self.user = SimpleNamespace(
-            id=self.user_id,
-            role=UserRole.PATIENT,
-            name="Patient",
-            is_active=True,
-            session_version=2,
-        )
-        self.storage_directory = tempfile.TemporaryDirectory()
-        self.storage = LocalFileStorage(self.storage_directory.name)
-        self.file_key = "health_documents/profile/report.pdf"
-        path = self.storage.path_for(self.file_key)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        self.engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+        self.addCleanup(self.engine.dispose)
+
+        @event.listens_for(self.engine, "connect")
+        def setup_connection(connection, _):
+            connection.create_function("gen_random_uuid", 0, lambda: uuid4().hex)
+            connection.execute("PRAGMA foreign_keys = ON")
+
+        metadata = MetaData()
+        for original in Base.metadata.sorted_tables:
+            table = original.to_metadata(metadata)
+            for constraint in list(table.constraints):
+                if isinstance(constraint, ExcludeConstraint):
+                    table.constraints.remove(constraint)
+        metadata.create_all(self.engine)
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.active = LocalFileStorage(Path(directory) / "active")
+        self.restricted = restricted_storage(self.active)
+        self.file_key = "health_documents/report.pdf"
+        path = self.active.path_for(self.file_key)
+        path.parent.mkdir(parents=True)
         path.write_bytes(b"report")
-        self.privacy = FakePrivacyRepository([self.file_key])
-        self.audits = FakeAuditRepository()
-        self.service = PrivacyService(
-            self.privacy,
-            FakeProfiles(patient=self.profile),
-            self.audits,
-            self.storage,
-        )
+        with Session(self.engine) as session:
+            patient, professional = [
+                User(id=uuid4(), role=role, name=name, email=f"{name}@example.test",
+                     dni=name, username=name, tel="123", birth_date=date(1990, 1, 1),
+                     password_hash="unused", is_active=True)
+                for role, name in ((UserRole.PATIENT, "patient"), (UserRole.PROFESSIONAL, "professional"))
+            ]
+            self.patient_id = patient.id
+            self.professional_id = professional.id
+            session.add_all((patient, professional))
+            session.flush()
+            profile = PatientProfile(user_id=patient.id, address="Previous address", share_health_data=True,
+                                     ai_processing_consent=True, onboarding_state={"pending": "private text"})
+            session.add(profile)
+            now = datetime.now(timezone.utc)
+            appointment = Appointment(patient_id=patient.id, professional_id=professional.id,
+                                      start_time=now, end_time=now + timedelta(minutes=30))
+            session.add(appointment)
+            session.flush()
+            self.profile_id, self.appointment_id = profile.id, appointment.id
+            session.add_all((
+                HealthDocument(patient_id=profile.id, tipo="informe", file_url=self.file_key),
+                AppointmentNote(appointment_id=appointment.id, professional_id=professional.id, diagnosis="private note"),
+                ChatMessage(appointment_id=appointment.id, sender_id=patient.id, content="private message"),
+            ))
+            session.commit()
 
-    def tearDown(self):
-        self.storage_directory.cleanup()
+    @staticmethod
+    def service(session):
+        return PrivacyService(PrivacyRepository(session), ProfileRepository(session), AuditRepository(session))
 
-    def test_patient_erasure_deletes_health_files_revokes_sessions_and_anonymizes_account(self):
-        self.service.erase_account(self.user)
+    def erase(self):
+        with Session(self.engine) as session, session.begin():
+            block = self.service(session).erase_account(session.get(User, self.patient_id))
+            return block.id
 
-        self.assertEqual(self.privacy.erased_patient_id, self.profile.id)
-        self.assertEqual(self.privacy.revoked_user_id, self.user_id)
-        self.assertFalse(self.storage.path_for(self.file_key).exists())
-        self.assertFalse(self.user.is_active)
-        self.assertEqual(self.user.name, "Cuenta eliminada")
-        self.assertFalse(self.profile.share_health_data)
-        self.assertEqual(self.audits.logs[0].accion.value, "eliminacion")
-        self.assertEqual(self.audits.logs[0].entidad, "user")
-        self.assertEqual(self.audits.logs[0].patient_id, self.user.id)
+    def worker(self):
+        from sqlalchemy.orm import sessionmaker
 
-    def test_professional_erasure_anonymizes_professional_account(self):
-        professional_id = uuid.uuid4()
-        professional = SimpleNamespace(
-            id=professional_id,
-            role=UserRole.PROFESSIONAL,
-            name="Professional",
-            is_active=True,
-            session_version=1,
-        )
-        profile = SimpleNamespace(
-            id=uuid.uuid4(),
-            user_id=professional_id,
-            specialty="Cardiology",
-            license_number="LIC-1",
-            is_accepting_new_patients=True,
-            telehealth_enabled=True,
-        )
-        privacy = FakePrivacyRepository()
-        service = PrivacyService(
-            privacy,
-            FakeProfiles(professional=profile),
-            self.audits,
-            self.storage,
-        )
+        with patch("app.services.privacy_worker.SessionLocal", sessionmaker(self.engine)):
+            process_privacy_blocks(self.active)
 
-        service.erase_account(professional)
+    def test_erasure_removes_active_records_and_verifies_copy_before_deleting(self):
+        block_id = self.erase()
+        with Session(self.engine) as session:
+            block = session.get(PrivacyBlock, block_id)
+            self.assertEqual(block.phase, "copy")
+            self.assertIn("appointment_notes", block.records)
+            self.assertIn("chat_messages", block.records)
+            self.assertFalse(session.get(User, self.patient_id).is_active)
+            profile = session.get(PatientProfile, self.profile_id)
+            self.assertFalse(profile.share_health_data)
+            self.assertFalse(profile.ai_processing_consent)
+            self.assertEqual(profile.onboarding_state, {})
+            self.assertIsNone(session.get(Appointment, self.appointment_id))
+            self.assertIsNone(session.scalar(select(HealthDocument)))
+            with self.assertRaises(PrivacyRequestConflictError):
+                self.service(session).erase_account(session.get(User, self.patient_id))
+        self.assertTrue(self.active.exists(self.file_key))
+        self.worker()
+        self.assertTrue(self.active.exists(self.file_key))
+        with Session(self.engine) as session:
+            block = session.get(PrivacyBlock, block_id)
+            self.assertEqual(block.phase, "remove_active")
+            restricted_key = block.files[0]["copies"][0]["restricted_key"]
+        self.assertEqual(self.restricted.path_for(restricted_key).read_bytes(), b"report")
+        self.worker()
+        self.assertFalse(self.active.exists(self.file_key))
 
-        self.assertIsNone(privacy.erased_patient_id)
-        self.assertEqual(profile.specialty, "Cuenta eliminada")
-        self.assertFalse(professional.is_active)
-        self.assertEqual(self.audits.logs[-1].patient_id, None)
+    def test_bad_copy_is_retried_and_preserves_active_bytes(self):
+        block_id = self.erase()
+        with patch("app.services.privacy_worker.checksum", return_value="invalid"):
+            self.worker()
+        with Session(self.engine) as session, session.begin():
+            block = session.get(PrivacyBlock, block_id)
+            self.assertEqual(block.phase, "copy")
+            self.assertEqual(block.attempts, 1)
+            block.retry_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        self.assertTrue(self.active.exists(self.file_key))
+        self.worker()
+        self.worker()
+        self.assertFalse(self.active.exists(self.file_key))
 
+    def test_expired_data_is_destroyed_after_hold_is_released(self):
+        block_id = self.erase()
+        self.worker()
+        self.worker()
+        with Session(self.engine) as session, session.begin():
+            block = session.get(PrivacyBlock, block_id)
+            key = block.files[0]["copies"][0]["restricted_key"]
+            block.destruction_due_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            block.hold_reference = "test-hold"
+        self.worker()
+        self.assertTrue(self.restricted.exists(key))
+        with Session(self.engine) as session, session.begin():
+            session.get(PrivacyBlock, block_id).hold_reference = None
+        self.worker()
+        self.assertFalse(self.restricted.exists(key))
+        with Session(self.engine) as session:
+            self.assertIsNone(session.get(PrivacyBlock, block_id))
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_rectification_archives_only_superseded_values(self):
+        with Session(self.engine) as session, session.begin():
+            user = session.get(User, self.patient_id)
+            block = self.service(session).rectify(user, {"address": "Corrected address"}, {})
+            self.assertEqual(block.records["patient_profiles"]["fields"]["address"]["previous"], "Previous address")
+            self.assertEqual(session.get(PatientProfile, self.profile_id).address, "Corrected address")
+            self.assertIsNone(self.service(session).rectify(user, {"address": "Corrected address"}, {}))
+
+    def test_erasure_api_revokes_credentials_and_hides_documents_immediately(self):
+        app = FastAPI()
+        app.include_router(privacy.router)
+        app.include_router(health_documents.router)
+
+        def db():
+            with Session(self.engine) as session, session.begin():
+                yield session
+
+        app.dependency_overrides[get_db] = db
+        app.dependency_overrides[get_file_storage] = lambda: self.active
+        with Session(self.engine) as session, session.begin():
+            token, _ = AuthService(UserRepository(session)).issue_tokens(session.get(User, self.patient_id))
+            document_id = session.scalar(select(HealthDocument.id))
+        headers = {"Authorization": f"Bearer {token}"}
+        with TestClient(app) as client:
+            path = f"/patients/me/health/documents/{document_id}"
+            self.assertEqual(client.get(path, headers=headers).content, b"report")
+            erased = client.post("/privacy/erasure-request", headers=headers)
+            self.assertEqual(erased.status_code, 202, erased.text)
+            self.assertEqual(erased.json()["privacy_state"], "BLOCKED")
+            self.assertEqual(client.get(path, headers=headers).status_code, 401)
+            self.assertEqual(client.post("/privacy/erasure-request", headers=headers).status_code, 401)
+        self.assertTrue(self.active.exists(self.file_key))
+
+    def test_s3_removes_only_the_versions_of_the_requested_key(self):
+        with patch("app.services.file_storage.boto3.client") as client:
+            s3 = S3FileStorage(endpoint="https://example.test", region="test", bucket="restricted",
+                               access_key_id="key", secret_access_key="secret")
+            client.return_value.get_paginator.return_value.paginate.return_value = [
+                {"Versions": [{"Key": "document", "VersionId": "v1"},
+                              {"Key": "document-other", "VersionId": "different-object"}]},
+                {"DeleteMarkers": [{"Key": "document", "VersionId": "marker"}],
+                 "Versions": [{"Key": "document", "VersionId": "v2"}]},
+            ]
+            s3.delete("document")
+            self.assertEqual(
+                [call.kwargs for call in client.return_value.delete_object.call_args_list],
+                [{"Bucket": "restricted", "Key": "document", "VersionId": version}
+                 for version in ("v1", "v2", "marker")],
+            )

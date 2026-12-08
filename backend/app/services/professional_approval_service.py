@@ -30,7 +30,7 @@ class ProfessionalApprovalService:
             raise ProfessionalApprovalError("A rejection reason is required")
 
         user = self.users.get_by_id(professional_id)
-        if user is None or user.role.value != "professional":
+        if user is None or user.role.value != "professional" or getattr(user, "password_hash", None) == "!account-erased!":
             raise ProfessionalApprovalError("Professional not found")
 
         profile.approval_status = status

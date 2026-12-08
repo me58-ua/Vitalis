@@ -452,7 +452,7 @@ class AppointmentService:
 
     def _get_user(self, user_id, role: UserRole) -> User:
         user = self.users.get_by_id(user_id)
-        if user is None or user.role != role:
+        if user is None or user.role != role or getattr(user, "password_hash", None) == "!account-erased!":
             raise AppointmentNotFoundError(f"{role.value.capitalize()} not found")
         return user
 

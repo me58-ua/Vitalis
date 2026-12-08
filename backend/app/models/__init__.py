@@ -19,6 +19,7 @@ from app.models.audit_log import AuditAction, AuditLog
 from app.models.video_session_event import VideoSessionEvent
 from app.models.notification import EmailStatus, Notification
 from app.models.risk_snapshot import RiskSnapshot, RiskSnapshotModel, RiskSnapshotTrigger
+from app.models.privacy_block import PrivacyBlock
 
 __all__ = [
 	"PatientProfile",

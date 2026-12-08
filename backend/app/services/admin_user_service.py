@@ -75,6 +75,8 @@ class AdminUserService:
             raise AdminUserConflictError(user_identifier_conflict_code(error)) from error
 
     def update(self, user: User, data: AdminUserUpdate, actor: User | None = None) -> User:
+        if user.password_hash == "!account-erased!":
+            raise AdminUserValidationError("ACCOUNT_ERASED")
         values = data.model_dump(exclude_unset=True)
         if "photo_url" in values and values["photo_url"] != user.photo_url:
             values["photo_content"] = None
@@ -127,6 +129,8 @@ class AdminUserService:
 
     def delete(self, user_id, actor: User | None = None) -> None:
         user = self.get(user_id)
+        if user.password_hash == "!account-erased!":
+            raise AdminUserDeleteConflictError("Account is retained for privacy audit")
         try:
             self.users.delete(user)
             if actor is not None:
