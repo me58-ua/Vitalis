@@ -753,6 +753,7 @@ export const english: Readonly<Record<string, string>> = {
   "Hay": "There's",
   "Hay datos de identificación duplicados. Revisa el formulario.": "There are dual identification data. Check the form.",
   "Hay un conflicto con los datos de registro. Revisa tus datos e inténtalo de nuevo.": "There's a conflict with the registration data. Check your data and try again.",
+  "No puedes crear una cuenta porque tienes menos de 14 años.": "You can’t create an account because you’re under 14.",
   "Hemos guardado los cambios que has confirmado. Las preguntas omitidas conservan los datos anteriores; si estaban vacíos, siguen vacíos.": "We have saved the changes that you have confirmed. Unmissed questions retain earlier information and if they were empty, they are still empty.",
   "Herramientas para conocer mejor tu salud y facilitar la comunicación entre pacientes y profesionales.": "Tools to better get to know your health and facilitate communication between patients and professionals.",
   "Hipercolesterolemia familiar": "Family hypercholesterolemia",

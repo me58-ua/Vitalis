@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from jose import JWTError
 
 from app.config import settings
+from app.core.age import meets_minimum_age
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -119,7 +120,7 @@ class AuthService:
             user = self.users.get_by_username(identifier)
         if user is None or not verify_password(password, user.password_hash):
             raise InvalidCredentialsError
-        if not user.is_active:
+        if not user.is_active or not meets_minimum_age(user.birth_date):
             raise InactiveUserError
         return user
 
@@ -138,6 +139,7 @@ class AuthService:
         if (
             user is None
             or not user.is_active
+            or not meets_minimum_age(user.birth_date)
             or not isinstance(token_session_version, int)
             or token_session_version != user.session_version
             or refresh_session is None
@@ -191,6 +193,7 @@ class AuthService:
         if (
             user is None
             or not user.is_active
+            or not meets_minimum_age(user.birth_date)
             or not self._valid_session(refresh_token, user)
         ):
             raise InvalidRefreshTokenError

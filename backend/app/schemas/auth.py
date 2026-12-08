@@ -4,6 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models import UserRole
+from app.core.age import require_minimum_age
 
 
 class UserRegisterRequest(BaseModel):
@@ -75,11 +76,7 @@ class UserRegisterRequest(BaseModel):
     @field_validator("birth_date")
     @classmethod
     def require_consent_age(cls, value: date) -> date:
-        today = date.today()
-        age = today.year - value.year - ((today.month, today.day) < (value.month, value.day))
-        if age < 14:
-            raise ValueError("PARENTAL_CONSENT_REQUIRED")
-        return value
+        return require_minimum_age(value)
 
     @model_validator(mode="after")
     def validate_role_fields(self) -> "UserRegisterRequest":

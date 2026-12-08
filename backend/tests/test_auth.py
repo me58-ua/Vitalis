@@ -15,6 +15,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.auth import login, me, register, router
+from app.api.deps import get_user_repository
+from app.core.age import meets_minimum_age
 from app.core.security import (
     create_access_token,
     decode_access_token,
@@ -28,7 +30,10 @@ from app.schemas.auth import UserRegisterRequest
 from app.services.auth_service import (
     AuthService,
     EmailAlreadyRegisteredError,
+    InactiveUserError,
+    InvalidAccessTokenError,
     InvalidCredentialsError,
+    InvalidRefreshTokenError,
     UsernameAlreadyRegisteredError,
 )
 from app.services.email_service import send_welcome_email
@@ -99,8 +104,34 @@ class AuthTests(unittest.TestCase):
 
     def test_self_registration_requires_parental_consent_below_fourteen(self):
         data = {**self.data.model_dump(), "birth_date": date.today()}
-        with self.assertRaisesRegex(ValidationError, "PARENTAL_CONSENT_REQUIRED"):
+        with self.assertRaisesRegex(ValidationError, "minimum_account_age"):
             UserRegisterRequest.model_validate(data)
+
+    def test_registration_age_error_leaves_account_uncreated(self):
+        app = FastAPI()
+        app.include_router(router, prefix="/auth")
+        app.dependency_overrides[get_user_repository] = lambda: self.repository
+        data = {**self.data.model_dump(mode="json"), "birth_date": date.today().isoformat()}
+        response = TestClient(app).post("/auth/register", json=data)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"][0]["type"], "minimum_account_age")
+        self.assertIsNone(self.repository.get_by_email(self.data.email))
+
+    def test_minimum_age_starts_on_fourteenth_birthday(self):
+        today = date(2026, 12, 8)
+        self.assertTrue(meets_minimum_age(date(2012, 12, 8), today))
+        self.assertFalse(meets_minimum_age(date(2012, 12, 9), today))
+
+    def test_existing_underage_account_cannot_use_access_or_refresh_tokens(self):
+        user = self.service.register_user(self.data)
+        access, refresh = self.service.issue_tokens(user)
+        user.birth_date = date.today()
+        with self.assertRaises(InactiveUserError):
+            self.service.authenticate(user.email, self.data.password)
+        with self.assertRaises(InvalidAccessTokenError):
+            self.service.get_current_user(access)
+        with self.assertRaises(InvalidRefreshTokenError):
+            self.service.refresh_tokens(refresh)
 
     def test_password_is_hashed_and_verifies(self):
         password_hash = hash_password("StrongPass123!")

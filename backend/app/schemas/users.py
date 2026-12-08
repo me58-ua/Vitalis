@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from app.core.age import require_minimum_age
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -49,6 +50,11 @@ class AdminUserCreate(BaseModel):
     role: UserRole
     patient_profile: AdminPatientProfileInput | None = None
     professional_profile: AdminProfessionalProfileInput | None = None
+
+    @field_validator("birth_date")
+    @classmethod
+    def validate_birth_date(cls, value: date) -> date:
+        return require_minimum_age(value)
 
     @model_validator(mode="after")
     def validate_profile_role(self) -> "AdminUserCreate":
