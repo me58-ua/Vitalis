@@ -12,6 +12,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
   const [logoutError, setLogoutError] = useState('');
+  const [accountErased, setAccountErased] = useState(false);
   const [initializing, setInitializing] = useState(() => Boolean(session.read()));
   const [restoreError, setRestoreError] = useState('');
   const [restoreRevision, setRestoreRevision] = useState(0);
@@ -51,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     locked.current = true;
     setBusy(true);
     setLogoutError('');
+    setAccountErased(false);
     const request = ++attempt.current;
     session.replace(null);
     setUser(null);
@@ -72,7 +74,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const account = await currentUser();
     if (generation === session.generation()) setUser(account);
   }
-  return <AuthContext.Provider value={{ user, busy, logoutError, signIn, logout, refreshUser }}>
+  function completeAccountErasure() {
+    setAccountErased(true);
+    session.replace(null);
+    navigate('/login', { replace: true });
+  }
+  return <AuthContext.Provider value={{ user, busy, logoutError, signIn, logout, refreshUser, accountErased, completeAccountErasure }}>
     {initializing ? <main className="section-container"><p role="status">{translate("Restaurando sesión…")}</p></main>
       : restoreError ? <main className="section-container"><h1>{translate("No se pudo restaurar la sesión")}</h1><p className="error-state" role="alert">{restoreError}</p><button className="button primary" onClick={() => { setRestoreError(''); setInitializing(true); setRestoreRevision(value => value + 1); }}>{translate("Reintentar")}</button><button className="button secondary" onClick={() => { session.replace(null); setUser(null); setRestoreError(''); navigate('/login', { replace: true }); }}>{translate("Ir a iniciar sesión")}</button></main>
       : children}

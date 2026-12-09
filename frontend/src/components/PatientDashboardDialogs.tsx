@@ -1,6 +1,7 @@
 import { translate, localizedDateTime, appLocale } from '../i18n/language';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal } from './Modal';
+import { AccountErasure } from './AccountErasure';
 import { ProfilePhotoForm } from './ProfilePhotoForm';
 import { useAdminQuery } from '../hooks/useAdminQuery';
 import { getPatientHabits, getPatientRiskHistory, uploadPatientDocument, patientUploadError } from '../api/patient';
@@ -45,7 +46,8 @@ export function PatientHabitsDialog({ onClose }: { onClose: () => void }) {
   </div></Modal>;
 }
 export function PatientProfileDialog({ user, profile, onClose }: { user: User; profile: PatientProfile; onClose: () => void }) {
-  return <Modal title={translate("Tu perfil")} onClose={onClose}><ProfilePhotoForm /><dl className="patient-profile-details"><dt>{translate("Nombre")}</dt><dd>{user.name}</dd><dt>{translate("Correo electrónico")}</dt><dd>{user.email}</dd><dt>{translate("Altura")}</dt><dd>{profile.height_cm == null ? translate("Sin registrar") : `${profile.height_cm} cm`}</dd><dt>{translate("Peso")}</dt><dd>{profile.weight_kg == null ? translate("Sin registrar") : `${profile.weight_kg} kg`}</dd><dt>{translate("Zona horaria")}</dt><dd>{profile.timezone}</dd></dl></Modal>;
+  const [erasing, setErasing] = useState(false);
+  return <Modal title={translate("Tu perfil")} onClose={onClose} busy={erasing}><ProfilePhotoForm /><dl className="patient-profile-details"><dt>{translate("Nombre")}</dt><dd>{user.name}</dd><dt>{translate("Correo electrónico")}</dt><dd>{user.email}</dd><dt>{translate("Altura")}</dt><dd>{profile.height_cm == null ? translate("Sin registrar") : `${profile.height_cm} cm`}</dd><dt>{translate("Peso")}</dt><dd>{profile.weight_kg == null ? translate("Sin registrar") : `${profile.weight_kg} kg`}</dd><dt>{translate("Zona horaria")}</dt><dd>{profile.timezone}</dd></dl><AccountErasure onBusyChange={setErasing} /></Modal>;
 }
 export function PatientUploadDialog({ onClose }: { onClose: () => void }) {
   const [tipo, setTipo] = useState<DocumentType>('informe');

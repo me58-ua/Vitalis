@@ -16,7 +16,7 @@ import registerIcon from '../assets/figma/login/register.svg';
 import '../styles/login.css';
 
 export function LoginPage() {
-  const { user, busy, signIn } = useAuth();
+  const { user, busy, signIn, accountErased } = useAuth();
   const [visible, setVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -49,12 +49,13 @@ export function LoginPage() {
   return <><HomePage /><Modal title={translate("Iniciar sesión")} onClose={() => navigate('/', { replace: true })} busy={submitting || busy}>
       <div className="login-card">
         <p className="login-eyebrow">{translate("BIENVENIDO A VITALIS")}</p>
+        {accountErased && <p className="success-state" role="status">{translate("Tu solicitud de supresión se ha registrado. El acceso a tu cuenta se ha revocado.")}</p>}
         {(registeredRole === 'patient' || registeredRole === 'professional') && <p className="success-state" role="status">
           {registeredRole === 'professional'
             ? translate("Cuenta creada. Un administrador debe aprobar tu cuenta antes de que puedas iniciar sesión.")
             : translate("Tu cuenta se ha creado. Ya puedes iniciar sesión.")}
         </p>}
-        {authenticationRequired && !error && <p className="error-state" role="alert">{translate("Inicia sesión para continuar. Si tu sesión ha caducado o tu cuenta está inactiva, tendrás que identificarte de nuevo o contactar con la administración.")}</p>}
+        {authenticationRequired && !accountErased && !error && <p className="error-state" role="alert">{translate("Inicia sesión para continuar. Si tu sesión ha caducado o tu cuenta está inactiva, tendrás que identificarte de nuevo o contactar con la administración.")}</p>}
         {!apiConfigured && <p className="error-state" role="alert">{translate("La conexión con el servidor no está configurada. Consulta la guía de instalación.")}</p>}
         <form onSubmit={(event) => { void submit(event); }} aria-busy={submitting || busy}>
           <fieldset disabled={submitting || busy || !apiConfigured}>

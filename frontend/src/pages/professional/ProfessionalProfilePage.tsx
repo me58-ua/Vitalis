@@ -8,6 +8,7 @@ import { professionalError } from '../../api/professionalErrors';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { ProfessionalProfileEditor } from '../../components/ProfessionalProfileEditor';
 import { ProfilePhotoForm } from '../../components/ProfilePhotoForm';
+import { AccountErasure } from '../../components/AccountErasure';
 import { ProfessionalWorkingHours, useWorkingHours } from '../../components/ProfessionalWorkingHours';
 import { localizedValue } from '../../utils/dateTime';
 import '../../styles/professional-agenda.css';
@@ -54,6 +55,7 @@ function AccountSettings() {
       <label>{translate("Confirmar nueva contraseña")}<input type="password" name="confirm_password" autoComplete="new-password" required minLength={8} maxLength={128} /></label>
       <button className="button primary">{translate("Cambiar contraseña")}</button>
     </fieldset></form>
+    <AccountErasure />
   </section>;
 }
 

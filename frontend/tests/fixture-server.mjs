@@ -98,6 +98,12 @@ export async function fixtureServer(origin = 'http://localhost:3000') {
     const demoLogin = state.independentSessions ? demoSessions.find(item => req.headers.authorization === `Bearer ${item.access}` && !item.revoked) : null;
     if (state.independentSessions ? !demoLogin : req.headers.authorization !== `Bearer ${state.access}`) return send(401, { detail: 'INVALID_CREDENTIALS' });
     if (path === '/auth/me') return state.failMe ? send(503, { detail: 'TEST_UNAVAILABLE' }) : send(200, demoLogin?.user ?? account);
+    if (path === '/privacy/erasure-request' && req.method === 'POST' && demoLogin?.user.role === 'patient') {
+      state.erasureRequests = (state.erasureRequests ?? 0) + 1;
+      if (state.failErasure) return send(503, { detail: 'TEST_UNAVAILABLE' });
+      for (const login of demoSessions) if (login.user.id === demoLogin.user.id) login.revoked = true;
+      return send(202, { privacy_state: 'BLOCKED' });
+    }
     const quickActor = demoLogin?.user ?? account;
     const availability = professionalId => ({ professional_id: professionalId, available: state.quickAvailable, reason: state.quickAvailable ? 'available' : 'outside_hours', evaluated_at: new Date().toISOString(), timezone: 'Europe/Madrid', closes_at: null });
     if (path === '/professionals/me/working-hours' && req.method === 'GET') return send(200, state.workingHours);

@@ -1,4 +1,10 @@
 export const english: Readonly<Record<string, string>> = {
+  "Eliminar mi cuenta": "Delete my account",
+  "Conservar mi cuenta": "Keep my account",
+  "Confirmar eliminación de mi cuenta": "Confirm account deletion",
+  "Ya hay una solicitud de supresión pendiente para esta cuenta.": "An erasure request is already pending for this account.",
+  "Si confirmas, perderás el acceso a tu cuenta y se cerrarán todas tus sesiones. Algunos datos se conservarán temporalmente con acceso restringido antes de su destrucción, según la política de retención.": "If you confirm, you will lose access to your account and all your sessions will end. Some data will be kept temporarily with restricted access before destruction, according to the retention policy.",
+  "Tu solicitud de supresión se ha registrado. El acceso a tu cuenta se ha revocado.": "Your erasure request has been recorded. Access to your account has been revoked.",
   ", el": ",",
   ": el valor máximo es": ": the maximum value is",
   ": el valor mínimo es": ": the minimum value is",

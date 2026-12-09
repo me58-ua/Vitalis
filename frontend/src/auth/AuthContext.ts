@@ -6,6 +6,8 @@ export interface AuthState {
   user: User | null;
   busy: boolean;
   logoutError: string;
+  accountErased: boolean;
+  completeAccountErasure: () => void;
   signIn: (identifier: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;

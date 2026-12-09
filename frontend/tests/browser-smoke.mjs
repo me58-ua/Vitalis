@@ -125,6 +125,37 @@ try {
   const { targetId } = await command('Target.createTarget', { url: 'about:blank' }, null);
   targetSession = (await command('Target.attachToTarget', { targetId, flatten: true }, null)).sessionId;
   await command('Page.enable'); await command('Runtime.enable');
+  async function checkAccountErasure() {
+    await until(`document.querySelector('.patient-dashboard-main') !== null`);
+    await click('button[aria-controls="patient-navigation"]');
+    await click('#patient-navigation nav button');
+    await until(`document.querySelector('dialog[open] .account-erasure') !== null`);
+    await click('.account-erasure > button');
+    await click('.account-erasure-actions .secondary');
+    assert.equal(fixture.state.erasureRequests, undefined);
+    await click('.account-erasure > button');
+    fixture.state.failErasure = true;
+    await click('.account-erasure-actions .danger');
+    await until(`document.querySelector('.account-erasure [role="alert"]') !== null`);
+    assert.equal(await evaluate(`Boolean(sessionStorage.getItem('vitalis.session'))`), true);
+    assert.equal(fixture.state.erasureRequests, 1);
+    fixture.state.failErasure = false;
+    await click('.account-erasure-actions .danger');
+    await until(`location.pathname === '/login'`);
+    await until(`location.pathname === '/login' && document.querySelector('.success-state[role="status"]') !== null`);
+    assert.equal(fixture.state.erasureRequests, 2);
+    assert.equal(await evaluate(`sessionStorage.getItem('vitalis.session')`), null);
+    results.push({ check: 'patient erasure supports cancellation and retry, then clears the session and acknowledges the request' });
+  }
+  if (process.argv.includes('--erasure-only')) {
+    fixture.state.independentSessions = true;
+    await command('Page.navigate', { url: `${testOrigin}/login` });
+    await until(`document.querySelector('[name="identifier"]') !== null`);
+    await fill('identifier', 'patient_fixture');
+    await fill('password', 'TestPassword!');
+    await click('button[type="submit"]');
+    await checkAccountErasure();
+  } else {
   await command('Emulation.setLocaleOverride', { locale: 'en-US' });
   const downloadPath = path.join(output, 'downloads');
   await mkdir(downloadPath, { recursive: true });
@@ -1373,9 +1404,15 @@ try {
   await until(`location.pathname === '/login' && document.querySelector('[name="identifier"]') !== null`);
   assert.equal(fixture.state.passwordChanged, true);
   results.push({ check: 'professional password confirmation mismatch blocks request; success clears local session and returns to login' });
+  targetSession = patientTab;
+  await evaluate(`history.pushState(null, '', '/patientPanel'); window.dispatchEvent(new PopStateEvent('popstate'))`);
+  await checkAccountErasure();
+  }
   }
   assert.deepEqual(runtimeErrors, []);
-  await writeFile(path.join(output, process.env.VITALIS_PATIENT_ONLY === '1' ? 'patient-dashboard-report.json' : 'browser-report.json'), JSON.stringify({ results, runtimeErrors }, null, 2));
+  const report = process.argv.includes('--erasure-only') ? 'account-erasure-report.json'
+    : process.env.VITALIS_PATIENT_ONLY === '1' ? 'patient-dashboard-report.json' : 'browser-report.json';
+  await writeFile(path.join(output, report), JSON.stringify({ results, runtimeErrors }, null, 2));
   console.log(JSON.stringify({ passed: results.length, results, runtimeErrors }, null, 2));
   await command('Browser.close', {}, null);
 } finally {
