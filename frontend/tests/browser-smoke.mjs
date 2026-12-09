@@ -63,7 +63,11 @@ try {
     const waiter = pending.get(message.id);
     if (waiter) {
       pending.delete(message.id); clearTimeout(waiter.timeout);
-      if (message.error) waiter.reject(new Error(message.error.message));
+      if (message.error) {
+        const error = new Error(`${waiter.method}: ${message.error.message}`);
+        error.protocolMessage = message.error.message;
+        waiter.reject(error);
+      }
       else waiter.resolve(message.result);
     }
   });
@@ -71,7 +75,7 @@ try {
     return new Promise((resolve, reject) => {
       const id = ++serial;
       const timeout = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 15000);
-      pending.set(id, { resolve, reject, timeout });
+      pending.set(id, { method, resolve, reject, timeout });
       socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
   }
@@ -80,8 +84,16 @@ try {
     if (response.exceptionDetails) throw new Error(response.exceptionDetails.exception?.description || response.exceptionDetails.text);
     return response.result.value;
   }
-  async function until(expression) {
-    for (let i = 0; i < 100; i += 1) { if (await evaluate(expression)) return; await sleep(100); }
+  async function until(expression, requestArrived = () => true) {
+    for (let i = 0; i < 100; i += 1) {
+      try {
+        if (requestArrived() && await evaluate(expression)) return;
+      } catch (error) {
+        // A reload can briefly invalidate the JavaScript context between polling attempts.
+        if (!/^(Inspected target navigated or closed|Cannot find context with specified id|Execution context was destroyed\.?|Cannot find default execution context)$/.test(error.protocolMessage ?? '')) throw error;
+      }
+      await sleep(100);
+    }
     throw new Error(`Browser condition timed out: ${expression}`);
   }
   async function reloadUntil(expression) {
@@ -942,7 +954,7 @@ try {
   assert.deepEqual(fixture.state.historyFilters, { doctor, from_date: '2030-11-04' });
   await fill('to_date', '05/11/2030');
   await click('.appointment-history-filters button[type="submit"]');
-  await until(`document.querySelector('.appointment-history-list li') !== null`);
+  await until(`document.querySelector('.appointment-history-list li') !== null`, () => fixture.state.historyFilters?.to_date === '2030-11-05');
   assert.deepEqual(fixture.state.historyFilters, { doctor, from_date: '2030-11-04', to_date: '2030-11-05' });
   await click('.appointment-history-list a');
   await until(`document.querySelector('.appointment-follow-up')?.textContent.includes('Archivos adjuntos')`);
@@ -1414,7 +1426,6 @@ try {
     : process.env.VITALIS_PATIENT_ONLY === '1' ? 'patient-dashboard-report.json' : 'browser-report.json';
   await writeFile(path.join(output, report), JSON.stringify({ results, runtimeErrors }, null, 2));
   console.log(JSON.stringify({ passed: results.length, results, runtimeErrors }, null, 2));
-  await command('Browser.close', {}, null);
 } finally {
   socket?.close();
   browser?.kill();
