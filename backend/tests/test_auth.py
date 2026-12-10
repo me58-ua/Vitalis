@@ -1,6 +1,6 @@
 import unittest
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from smtplib import SMTPException
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -102,7 +102,7 @@ class AuthTests(unittest.TestCase):
             terms_accepted=True,
         )
 
-    def test_self_registration_requires_parental_consent_below_fourteen(self):
+    def test_self_registration_rejects_applicants_under_sixteen(self):
         data = {**self.data.model_dump(), "birth_date": date.today()}
         with self.assertRaisesRegex(ValidationError, "minimum_account_age"):
             UserRegisterRequest.model_validate(data)
@@ -117,15 +117,15 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(response.json()["detail"][0]["type"], "minimum_account_age")
         self.assertIsNone(self.repository.get_by_email(self.data.email))
 
-    def test_minimum_age_starts_on_fourteenth_birthday(self):
+    def test_minimum_age_starts_on_sixteenth_birthday(self):
         today = date(2026, 12, 8)
-        self.assertTrue(meets_minimum_age(date(2012, 12, 8), today))
-        self.assertFalse(meets_minimum_age(date(2012, 12, 9), today))
+        self.assertTrue(meets_minimum_age(date(2010, 12, 8), today))
+        self.assertFalse(meets_minimum_age(date(2010, 12, 9), today))
 
-    def test_existing_underage_account_cannot_use_access_or_refresh_tokens(self):
+    def test_fifteen_year_old_cannot_sign_in_or_use_access_or_refresh_tokens(self):
         user = self.service.register_user(self.data)
         access, refresh = self.service.issue_tokens(user)
-        user.birth_date = date.today()
+        user.birth_date = date.today() - timedelta(weeks=52 * 15 + 26)
         with self.assertRaises(InactiveUserError):
             self.service.authenticate(user.email, self.data.password)
         with self.assertRaises(InvalidAccessTokenError):

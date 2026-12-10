@@ -8,7 +8,7 @@ const registrationConflicts = () => (new Map([
   ['DUPLICATE_LICENSE_NUMBER', translate("Este número de colegiación ya está registrado.")],
 ]));
 
-export const minimumAgeMessage = () => translate("No puedes crear una cuenta porque tienes menos de 14 años.");
+export const minimumAgeMessage = () => translate("No puedes crear una cuenta porque tienes menos de 16 años.");
 
 export function registrationErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ detail?: unknown }>(error) && error.response?.status === 422) {

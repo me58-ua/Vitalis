@@ -11,9 +11,9 @@ const madridDate = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
-function isUnder14(birthDate: string): boolean {
+function isUnder16(birthDate: string): boolean {
   const [year, month, day] = madridDate.format(new Date()).split('-');
-  return birthDate > `${Number(year) - 14}-${month}-${day}`;
+  return birthDate > `${Number(year) - 16}-${month}-${day}`;
 }
 
 export function RegistrationForm({ initialRole = 'patient', onStepChange }: {
@@ -34,7 +34,7 @@ export function RegistrationForm({ initialRole = 'patient', onStepChange }: {
     if (locked.current) return;
     if (step === 1) {
       const data = new FormData(event.currentTarget);
-      if (isUnder14(String(data.get('birth_date') ?? ''))) { setError(minimumAgeMessage()); return; }
+      if (isUnder16(String(data.get('birth_date') ?? ''))) { setError(minimumAgeMessage()); return; }
       if (data.get('password') !== data.get('confirm_password')) { setError(translate("Las contraseñas no coinciden.")); return; }
       setError(''); setStep(2); return;
     }

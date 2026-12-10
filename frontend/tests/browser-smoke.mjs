@@ -201,11 +201,13 @@ try {
   for (const [name, value] of Object.entries({ name: 'Registro sintético', dni: 'TEST-12345', username: 'test_professional', email: 'professional@example.invalid', tel: '000000000', birth_date: '1980-01-01', password: 'TestPassword!', confirm_password: 'TestPassword!' })) await fill(name, value);
   await fill('birth_date', '31/02/1980');
   assert.equal(await evaluate(`document.querySelector('[name="birth_date"]').validity.valid`), false);
-  await fill('birth_date', new Date().toISOString().slice(0, 10));
+  const underageBirthDate = new Date();
+  underageBirthDate.setUTCFullYear(underageBirthDate.getUTCFullYear() - 15);
+  await fill('birth_date', underageBirthDate.toISOString().slice(0, 10));
   await click('button[type="submit"]');
-  await until(`document.querySelector('.registration-form [role="alert"]')?.textContent.includes('14')`);
+  await until(`document.querySelector('.registration-form [role="alert"]')?.textContent.includes('16')`);
   assert.equal(fixture.state.registrations.length, 0);
-  results.push({ check: 'under-14 registration stops before submission and shows the age limit' });
+  results.push({ check: 'registration at age 15 stops before submission and shows the minimum age of 16' });
   await fill('birth_date', '05/03/1980');
   assert.equal(await evaluate(`document.querySelector('[name="birth_date"]').value`), '05/03/1980');
   await click('button[type="submit"]');
