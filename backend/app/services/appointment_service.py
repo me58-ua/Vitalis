@@ -459,12 +459,16 @@ class AppointmentService:
     def _create_appointment(self, appointment: Appointment) -> Appointment:
         appointment.status = AppointmentStatus.CONFIRMED
         try:
-            return self.appointments.create_appointment(appointment)
+            created = self.appointments.create_appointment(appointment)
         except IntegrityError as error:
             self.appointments.rollback()
             raise AppointmentConflictError(
                 "OUTSIDE_WORKING_HOURS" if "OUTSIDE_WORKING_HOURS" in str(error.orig) else "Appointment conflicts with an existing booking or blocked time"
             ) from error
+
+        if created.type == AppointmentType.IN_PERSON:
+            self._notify_status_change(created, AppointmentStatus.CONFIRMED)
+        return created
 
     def _note_edit_window_expired(self, note: AppointmentNote) -> bool:
         created_at = note.created_at

@@ -1,6 +1,7 @@
 # Servicio de correo: renderiza plantillas y envía mensajes de bienvenida, citas, contraseñas y notificaciones.
 import logging
 from email.message import EmailMessage
+from html import escape
 from pathlib import Path
 from smtplib import SMTP
 
@@ -93,10 +94,10 @@ def send_password_changed_email(email: str, name: str) -> None:
 
 
 def send_product_notification_email(email: str, title: str, message: str, link: str | None = None) -> bool:
-    """Send only generic product text; callers must not provide clinical content."""
+    """Send product notification text and nonclinical logistics."""
     safe_link = link or settings.FRONTEND_URL.rstrip("/")
     html_content = (
-        f"<html><body><h2>{title}</h2><p>{message}</p>"
-        f'<p><a href="{safe_link}">Open Vitalis</a></p></body></html>'
+        f"<html><body><h2>{escape(title)}</h2><p>{escape(message)}</p>"
+        f'<p><a href="{escape(safe_link)}">Open Vitalis</a></p></body></html>'
     )
     return _send_email(email, title, html_content)

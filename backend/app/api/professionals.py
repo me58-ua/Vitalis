@@ -197,9 +197,10 @@ def create_professional_appointment(
     appointments: Appointments,
     users: Users,
     professionals: Professionals,
+    notifications: Notifications,
 ):
     try:
-        return AppointmentService(appointments, users, professionals).create_for_professional(
+        return AppointmentService(appointments, users, professionals, notifications=notifications).create_for_professional(
             professional_id, current_user, data
         )
     except AppointmentAccessError as error:

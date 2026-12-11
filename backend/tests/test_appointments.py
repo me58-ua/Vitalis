@@ -2,6 +2,7 @@ import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from sqlalchemy.exc import IntegrityError
 
@@ -51,6 +52,7 @@ class FakeAppointmentRepository:
     def create_appointment(self, appointment):
         if self.fail_create_appointment:
             raise IntegrityError("insert appointment", {}, Exception("conflict"))
+        appointment.id = uuid.uuid4()
         self.created_appointments.append(appointment)
         return appointment
 
@@ -147,6 +149,22 @@ class AppointmentServiceTests(unittest.TestCase):
         self.assertEqual(result.patient_id, self.patient_id)
         self.assertEqual(result.professional_id, self.professional_id)
         self.assertEqual(len(self.repository.created_appointments), 1)
+
+    def test_in_person_booking_queues_confirmation_emails_for_both_participants(self):
+        notifications = Mock()
+        service = AppointmentService(self.repository, self.users, self.professionals, notifications=notifications)
+
+        appointment = service.create_appointment(self._admin_appointment_data(type=AppointmentType.IN_PERSON))
+
+        self.assertEqual(appointment.status, AppointmentStatus.CONFIRMED)
+        calls = notifications.notify.call_args_list
+        self.assertEqual([call.args for call in calls], [
+            (self.patient_id, "appointment_confirmed"),
+            (self.professional_id, "appointment_confirmed"),
+        ])
+        for call in calls:
+            self.assertEqual(call.kwargs["entity_id"], appointment.id)
+            self.assertTrue(call.kwargs["email_required"])
 
     def test_admin_create_rejects_missing_or_wrong_role_users(self):
         cases = (

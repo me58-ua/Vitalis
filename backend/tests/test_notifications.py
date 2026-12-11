@@ -166,13 +166,56 @@ class NotificationTests(unittest.TestCase):
             patient_id=self.recipient_id,
             professional_id=uuid.uuid4(),
             status="confirmed",
+            type="video",
             start_time=datetime(2026, 10, 6, 12, tzinfo=timezone.utc),
         )
-        appointments = SimpleNamespace(list_upcoming=lambda start, end: [appointment])
+        appointments = SimpleNamespace(
+            list_upcoming=lambda start, end: [appointment],
+            get_appointment=lambda _: appointment,
+        )
         users = SimpleNamespace(get_by_id=lambda _: SimpleNamespace(email="person@example.com"))
         dispatcher = NotificationDispatcher(self.repository, users, appointments)
-        dispatcher.run_once(datetime(2026, 10, 5, 12, tzinfo=timezone.utc))
+        with patch("app.services.email_service._send_email", return_value=True) as send:
+            dispatcher.run_once(datetime(2026, 10, 5, 12, tzinfo=timezone.utc))
+        self.assertEqual(send.call_count, 2)
+        for (_, _, html), _ in send.call_args_list:
+            self.assertNotIn("Dirección de la consulta", html)
         self.assertEqual(len(self.repository.items), 2)
+
+    def test_in_person_confirmation_and_reminders_render_the_doctors_address(self):
+        now = datetime(2026, 10, 5, 12, tzinfo=timezone.utc)
+        appointment = SimpleNamespace(
+            id=self.appointment_id, patient_id=self.recipient_id, professional_id=uuid.uuid4(),
+            status="confirmed", type="in_person", start_time=now + timedelta(hours=24),
+        )
+        self.service.notify(
+            appointment.patient_id, "appointment_confirmed", entity="appointment",
+            entity_id=appointment.id, scheduled_for=now, email_required=True,
+        )
+        appointments = SimpleNamespace(
+            list_upcoming=lambda start, end: [appointment],
+            get_appointment=lambda _: appointment,
+        )
+        accounts = {
+            appointment.patient_id: SimpleNamespace(email="patient@example.invalid"),
+            appointment.professional_id: SimpleNamespace(
+                email="doctor@example.invalid",
+                professional_profile=SimpleNamespace(practice_address="Calle Mayor 12 & 14"),
+            ),
+        }
+        dispatcher = NotificationDispatcher(self.repository, SimpleNamespace(get_by_id=accounts.get), appointments)
+        with patch("app.services.email_service._send_email", return_value=True) as send:
+            dispatcher.run_once(now)
+            dispatcher.run_once(appointment.start_time - timedelta(hours=1))
+            patient_emails = [
+                (subject, html) for (recipient, subject, html), _ in send.call_args_list
+                if recipient == accounts[appointment.patient_id].email
+            ]
+        self.assertEqual([subject for subject, _ in patient_emails], [
+            "Cita confirmada", "Recordatorio de cita", "Recordatorio de cita",
+        ])
+        for _, html in patient_emails:
+            self.assertIn("Calle Mayor 12 &amp; 14", html)
 
     def test_professional_email_opt_out_keeps_in_app_notice_and_skips_queued_mail(self):
         now = datetime(2026, 11, 9, tzinfo=timezone.utc)

@@ -345,13 +345,15 @@ try {
   await click('.booking-calendar button:nth-of-type(2)');
   await until(`document.querySelector('.booking-calendar-layout').textContent.includes('No hay horarios disponibles')`);
   await click('.booking-calendar button:first-of-type');
-  await until(`document.querySelector('.booking-slots button') !== null`);
+  await click('[name="modality"][value="in_person"]');
+  await until(`document.querySelector('.booking-slots button')?.textContent === ${JSON.stringify(inPersonTime)}`);
   await click('.booking-slots button');
   assert.equal(await evaluate(`document.querySelector('[name="health_sharing"]:checked').value`), 'none');
   await click('[name="health_sharing"][value="basic"]');
   await click('.booking-form button[type="submit"]');
   await until(`location.pathname === '/patientPanel/misCitas' && document.querySelector('.consultation-main [role="status"]')?.textContent.includes('Cita registrada')`);
   assert.equal(fixture.state.patientBooking.health_sharing, 'basic');
+  assert.equal(fixture.state.patientBooking.type, 'in_person');
   fixture.state.patientDashboardAppointments = [{
     id: '00000000-0000-4000-8000-000000009511', type: 'in_person', status: 'confirmed', professional_name: 'Profesional de prueba',
     start_time: new Date(Date.now() + 172800000).toISOString(), end_time: new Date(Date.now() + 174600000).toISOString(),

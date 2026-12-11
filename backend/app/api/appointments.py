@@ -119,9 +119,10 @@ def create_appointment(
     appointments: Appointments,
     users: Users,
     professionals: Professionals,
+    notifications: Notifications,
 ):
     try:
-        return AppointmentService(appointments, users, professionals).create_appointment(data)
+        return AppointmentService(appointments, users, professionals, notifications=notifications).create_appointment(data)
     except AppointmentNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
     except AppointmentValidationError as error:
@@ -200,9 +201,10 @@ def create_patient_appointment(
     appointments: Appointments,
     users: Users,
     professionals: Professionals,
+    notifications: Notifications,
 ):
     try:
-        return AppointmentService(appointments, users, professionals).create_for_patient(
+        return AppointmentService(appointments, users, professionals, notifications=notifications).create_for_patient(
             current_patient, data
         )
     except AppointmentNotFoundError as error:

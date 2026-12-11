@@ -2,13 +2,20 @@
 from datetime import datetime, timedelta, timezone
 from smtplib import SMTPException
 
-from app.models import AppointmentStatus, EmailStatus
+from app.models import AppointmentStatus, AppointmentType, EmailStatus, Notification
 from app.config import settings
 from app.repositories.appointment_repository import AppointmentRepository
 from app.repositories.notification_repository import NotificationRepository
 from app.repositories.user_repository import UserRepository
 from app.services.email_service import send_product_notification_email
 from app.services.notification_service import NotificationService
+
+
+APPOINTMENT_LOCATION_EMAIL_TYPES = {
+    "appointment_confirmed",
+    "appointment_reminder_24h",
+    "appointment_reminder_1h",
+}
 
 
 class NotificationDispatcher:
@@ -51,7 +58,7 @@ class NotificationDispatcher:
                 sent = send_product_notification_email(
                     user.email,
                     notification.title,
-                    notification.message,
+                    self._email_message(notification),
                     f"{settings.FRONTEND_URL.rstrip('/')}{path}",
                 )
             except (OSError, SMTPException):
@@ -65,6 +72,25 @@ class NotificationDispatcher:
             )
             processed += 1
         return processed
+
+    def _email_message(self, notification: Notification) -> str:
+        if (
+            self.appointments is None
+            or notification.type not in APPOINTMENT_LOCATION_EMAIL_TYPES
+            or notification.entity != "appointment"
+            or notification.entity_id is None
+        ):
+            return notification.message
+        appointment = self.appointments.get_appointment(notification.entity_id)
+        if appointment is None or appointment.type != AppointmentType.IN_PERSON:
+            return notification.message
+
+        professional = self.users.get_by_id(appointment.professional_id)
+        profile = professional.professional_profile if professional is not None else None
+        address = (profile.practice_address or "").strip() if profile is not None else ""
+        if not address:
+            return f"{notification.message}. La dirección de la consulta no está disponible en Vitalis."
+        return f"{notification.message}. Dirección de la consulta: {address}"
 
     def _create_reminders(self, now: datetime) -> None:
         if self.appointments is None:
