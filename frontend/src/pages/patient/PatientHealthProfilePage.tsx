@@ -73,7 +73,7 @@ export function PatientHealthProfilePage() {
   const empty = (key: string, none: string) => data?.declarations[key] === 'none' ? none : data?.declarations[key] === 'unknown' ? translate("No lo sabes todavía. Completa este dato mediante el asistente IA cuando lo conozcas.") : translate("No hay datos registrados en esta sección.");
   const latestAlcohol = data?.alcohol_current ?? data?.alcohol_logs[0];
   const followUps = data?.appointment_follow_ups?.filter(item => item.shared_diagnosis || item.shared_notes);
-  return <PatientDashboardLayout onProfile={() => navigate('/patientPanel')}><main id="contenido" className="health-profile-main">
+  return <PatientDashboardLayout><main id="contenido" className="health-profile-main">
     <nav className="health-breadcrumb" aria-label={translate("Ruta de navegación")}><Link to="/patientPanel">{translate("Portal del paciente")}</Link><span aria-hidden="true">›</span><span>{translate("Mi perfil de salud")}</span></nav>
     <PatientQueryFeedback {...state} />{startError && <p role="alert" className="error-state">{startError}</p>}
     {data && profile && <>

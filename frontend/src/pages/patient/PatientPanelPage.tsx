@@ -12,7 +12,8 @@ import { patientAppointmentPath } from '../../api/appointmentFollowUp';
 import { setPatientAIConsent } from '../../api/patient';
 import { errorMessage } from '../../api/errors';
 import { PatientRiskCards } from '../../components/PatientRiskCards';
-import { PatientHabitsDialog, PatientHistoryDialog, PatientProfileDialog, PatientQueryFeedback, PatientUploadDialog, patientDate } from '../../components/PatientDashboardDialogs';
+import { PatientDocumentsDialog } from '../../components/PatientDocumentsDialog';
+import { PatientHabitsDialog, PatientHistoryDialog, PatientQueryFeedback, PatientUploadDialog, patientDate } from '../../components/PatientDashboardDialogs';
 import { Modal } from '../../components/Modal';
 import type { PatientProfile } from '../../types/api';
 import calendar from '../../assets/figma/patient/Overlay.svg';
@@ -64,7 +65,7 @@ export function PatientPanelPage() {
 function PatientDashboard() {
   const { user } = useAuth();
   const { profile, risks, appointments } = usePatientDashboard();
-  const [dialog, setDialog] = useState<'upload' | 'habits' | 'history' | 'profile' | null>(null);
+  const [dialog, setDialog] = useState<'upload' | 'documents' | 'habits' | 'history' | null>(null);
   const [historyModel, setHistoryModel] = useState('');
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
@@ -72,7 +73,7 @@ function PatientDashboard() {
   const next = appointments.data?.filter(item => item.status === 'confirmed' && Date.parse(item.end_time) >= now).sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time))[0];
   function showHistory(model = '') { setHistoryModel(model); setDialog('history'); }
   if (!user) return null;
-  return <PatientDashboardLayout onProfile={() => setDialog('profile')}><main id="contenido" className="patient-dashboard-main"><div className="patient-main-column"><section className="patient-greeting"><h1>{translate("Hola,")} {user.name}</h1><p>{translate("Aquí tienes tu resumen de salud y tus próximas citas.")}</p></section>
+  return <PatientDashboardLayout><main id="contenido" className="patient-dashboard-main"><div className="patient-main-column"><section className="patient-greeting"><h1>{translate("Hola,")} {user.name}</h1><p>{translate("Aquí tienes tu resumen de salud y tus próximas citas.")}</p></section>
     <section className="patient-onboarding-entry"><h2>{translate("Tu perfil de salud")}</h2><p>{translate("Responde a unas preguntas y confirma cada dato para completar tu perfil de salud.")}</p><Link className="button primary" to="/patientPanel/perfilSalud">{translate("Abrir mi perfil de salud")}</Link></section>
     <section className="patient-next-appointment" aria-labelledby="patient-next-title"><div className="patient-next-content"><h2 id="patient-next-title"><img src={calendar} alt="" />{translate("Próxima cita")}</h2><PatientQueryFeedback {...appointments} />
       {appointments.data && (next ? <><h3>{next.appointment_reason || translate("Consulta médica")}</h3><p>{next.professional_name}</p><p><time dateTime={next.start_time}>{patientDate(next.start_time, timezone)}</time> · {next.type === 'video' ? translate("Videoconsulta") : translate("Presencial")}</p><div className="patient-appointment-actions">{next.type === 'video' && now >= Date.parse(next.start_time) - 10 * 60 * 1000 && <Link className="button primary" to={`/patientPanel/videoconsulta/${encodeURIComponent(next.id)}`}>{translate("Unirme a la llamada")}</Link>}<Link className="button secondary" to="/patientPanel/misCitas">{translate("Ver mis próximas citas")}</Link></div>{next.type === 'video' && now < Date.parse(next.start_time) - 10 * 60 * 1000 && <p className="field-help">{translate("Podrás unirte desde 10 minutos antes del inicio.")}</p>}</> : <><p>{translate("No tienes próximas citas confirmadas.")}</p><Link className="button primary" to="/patientPanel/misCitas">{translate("Ver mis próximas citas")}</Link></>)}
@@ -81,8 +82,16 @@ function PatientDashboard() {
     <section id="evaluaciones" aria-labelledby="patient-risks-title"><div className="patient-section-heading"><h2 id="patient-risks-title">{translate("Tus evaluaciones de salud")}</h2><button className="text-button" onClick={() => { profile.retry(); risks.retry(); }}>{translate("Actualizar")}</button></div><PatientQueryFeedback {...profile} />
       {profile.data && <><PatientQueryFeedback {...risks} />{risks.data && (risks.data.ai_consent_required ? <PatientConsent profile={profile.data} onSaved={() => { profile.retry(); risks.retry(); }} /> : <PatientRiskCards results={risks.data.results} onHistory={showHistory} />)}</>}
     </section>
-  </div><PatientAlerts timezone={timezone} /></main>
-    {dialog === 'upload' && <PatientUploadDialog onClose={() => setDialog(null)} />}{dialog === 'habits' && <PatientHabitsDialog onClose={() => setDialog(null)} />}
-    {(dialog === 'history' || dialog === 'profile') && (profile.data ? (dialog === 'history' ? <PatientHistoryDialog profile={profile.data} initialModel={historyModel} onClose={() => setDialog(null)} /> : <PatientProfileDialog user={user} profile={profile.data} onClose={() => setDialog(null)} />) : <Modal title={dialog === 'history' ? translate("Historial de evaluaciones") : translate("Tu perfil")} onClose={() => setDialog(null)}><PatientQueryFeedback {...profile} /></Modal>)}
+  </div><div className="patient-side-column">
+    <section className="patient-documents-card" aria-labelledby="patient-documents-heading">
+      <h2 id="patient-documents-heading">{translate("Mis documentos")}</h2>
+      <button type="button" className="button secondary" onClick={() => setDialog('documents')}>{translate("Ver mis documentos")}</button>
+    </section>
+    <PatientAlerts timezone={timezone} />
+  </div></main>
+    {dialog === 'upload' && <PatientUploadDialog onClose={() => setDialog(null)} onViewDocuments={() => setDialog('documents')} />}
+    {dialog === 'documents' && <PatientDocumentsDialog userId={user.id} timezone={timezone} onClose={() => setDialog(null)} />}
+    {dialog === 'habits' && <PatientHabitsDialog onClose={() => setDialog(null)} />}
+    {dialog === 'history' && (profile.data ? <PatientHistoryDialog profile={profile.data} initialModel={historyModel} onClose={() => setDialog(null)} /> : <Modal title={translate("Historial de evaluaciones")} onClose={() => setDialog(null)}><PatientQueryFeedback {...profile} /></Modal>)}
   </PatientDashboardLayout>;
 }

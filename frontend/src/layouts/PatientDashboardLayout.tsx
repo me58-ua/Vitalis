@@ -6,6 +6,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { appointmentHistoryPath } from '../api/appointmentFollowUp';
 import { Notifications } from '../components/Notifications';
+import { PatientProfileDialog } from '../components/PatientDashboardDialogs';
 import { doctorSelectionPath } from '../pages/patient/DoctorSelectionPage';
 import logo from '../assets/vitalis-logo.png';
 import dashboard from '../assets/figma/patient/Margin2.svg';
@@ -18,9 +19,10 @@ import menu from '../assets/figma/patient/Container11.svg';
 import account from '../assets/figma/patient/Container13.svg';
 import '../styles/patient-dashboard.css';
 
-export function PatientDashboardLayout({ children, onProfile }: { children: ReactNode; onProfile: () => void }) {
+export function PatientDashboardLayout({ children }: { children: ReactNode }) {
   const { user, busy, logout, logoutError } = useAuth();
   const [open, setOpen] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const location = useLocation();
   const messagesActive = location.pathname.endsWith('/chats');
   const prescriptionsActive = location.pathname.endsWith('/misRecetas');
@@ -38,10 +40,11 @@ export function PatientDashboardLayout({ children, onProfile }: { children: Reac
         <Link to={appointmentHistoryPath} className={historyActive ? 'active' : undefined} aria-current={historyActive ? 'page' : undefined}><img src={calendar} alt="" />{translate("Historial")}</Link>
         <Link to="/patientPanel/misRecetas" aria-current={prescriptionsActive ? 'page' : undefined} className={prescriptionsActive ? 'active' : undefined}><img src={calendar} alt="" />{translate("Mis recetas")}</Link>
         <Link to="/patientPanel/chats" aria-current={messagesActive ? 'page' : undefined} className={messagesActive ? 'active' : undefined}><img src={messages} alt="" />{translate("Chat médico")}</Link>
-        <button onClick={onProfile}><img src={profile} alt="" />{translate("Perfil")}</button>
+        <button onClick={() => setShowProfile(true)}><img src={profile} alt="" />{translate("Perfil")}</button>
       </nav>
       <div className="patient-sidebar-bottom"><button disabled={busy} onClick={() => { void logout(); }}><img src={logoutIcon} alt="" />{busy ? translate("Cerrando sesión…") : translate("Cerrar sesión")}</button>{logoutError && <p role="alert" className="error-state">{logoutError}</p>}</div>
     </aside>
     <div className="patient-dashboard-body"><header className="patient-dashboard-header"><button className="icon-button patient-menu-button" aria-label={translate("Mostrar u ocultar navegación")} aria-expanded={open} aria-controls="patient-navigation" onClick={() => setOpen(value => !value)}><img src={menu} alt="" /></button><div className="patient-header-title"><span>{translate("Panel del paciente")}</span><strong>{translate("Bienvenido de nuevo,")} {user.name}</strong></div><div className="patient-header-tools"><LanguageSwitch /><Notifications userId={user.id} /><details className="account-menu"><summary aria-label={`${translate("Cuenta de")} ${user.name}`}><UserAvatar name={user.name} photoUrl={user.photo_url} fallbackIcon={account} /></summary><div className="account-panel"><strong>{user.name}</strong>{logoutError && <p role="alert">{logoutError}</p>}<button className="text-button" disabled={busy} onClick={() => { void logout(); }}>{translate("Cerrar sesión")}</button></div></details></div></header>{children}</div>
+    {showProfile && <PatientProfileDialog user={user} onClose={() => setShowProfile(false)} />}
   </div>;
 }

@@ -1,13 +1,12 @@
 import { translate } from '../../i18n/language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { PatientDashboardLayout } from '../../layouts/PatientDashboardLayout';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { downloadMyPrescription, getMyPrescriptions, getPatientProfile, type PatientPrescription } from '../../api/patient';
 import { errorMessage } from '../../api/errors';
-import { PatientProfileDialog, PatientQueryFeedback, patientDate } from '../../components/PatientDashboardDialogs';
+import { PatientQueryFeedback, patientDate } from '../../components/PatientDashboardDialogs';
 import { calendarToday, prescriptionDate, prescriptionValidity } from '../../utils/prescriptions';
 import medicine from '../../assets/figma/prescriptions/medicine.svg';
 import clock from '../../assets/figma/prescriptions/clock.svg';
@@ -59,12 +58,9 @@ export function PatientPrescriptionsPage() {
 }
 
 function PatientPrescriptions({ userId }: { userId: string }) {
-  const { user } = useAuth();
-  const navigate = useNavigate();
   const load = useCallback((signal: AbortSignal) => getMyPrescriptions(userId, signal), [userId]);
   const state = useAdminQuery(load);
   const profile = useAdminQuery(getPatientProfile);
-  const [showProfile, setShowProfile] = useState(false);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [type, setType] = useState('');
@@ -86,7 +82,7 @@ function PatientPrescriptions({ userId }: { userId: string }) {
   };
   const query = search.trim().toLocaleLowerCase('es');
   const visible = items.filter(item => matchesStatus(item, filter) && (!type || item.tipo === type) && (!query || [item.titulo, item.professional_name, item.codigo].some(value => value?.toLocaleLowerCase('es').includes(query))));
-  return <PatientDashboardLayout onProfile={() => { if (profile.data) setShowProfile(true); else navigate('/patientPanel'); }}><main id="contenido" className="patient-prescriptions-main">
+  return <PatientDashboardLayout><main id="contenido" className="patient-prescriptions-main">
     <header className="recipes-heading"><p className="recipes-eyebrow"><span>{translate("Portal del paciente")}</span><span aria-hidden="true">/</span>{translate("Documentación clínica")}</p><h1>{translate("Mis recetas médicas")}</h1><p>{translate("Consulta y descarga las recetas y solicitudes de pruebas de tus profesionales de la salud.")}</p></header>
     <PatientQueryFeedback {...state} />
     {state.data && <>
@@ -97,5 +93,5 @@ function PatientPrescriptions({ userId }: { userId: string }) {
       <p className="recipe-result-count" role="status">{visible.length} {translate("de")} {items.length} {items.length === 1 ? 'receta' : 'recetas'}</p>
       {visible.length ? <div className="patient-prescription-list">{visible.map(item => <PrescriptionCard key={item.id} item={item} today={today} timezone={timezone} />)}</div> : <div className="patient-empty"><h2>{items.length ? translate("No hay recetas para estos filtros") : translate("Todavía no tienes recetas")}</h2><p>{items.length ? translate("Prueba con otro nombre, estado o tipo de documento.") : translate("Cuando tu profesional adjunte una receta a una cita finalizada, podrás consultarla y descargarla aquí.")}</p>{items.length > 0 && <button className="text-button" onClick={() => { setSearch(''); setType(''); setFilter('all'); }}>{translate("Limpiar filtros")}</button>}</div>}
     </>}
-  </main>{showProfile && user && profile.data && <PatientProfileDialog user={user} profile={profile.data} onClose={() => setShowProfile(false)} />}</PatientDashboardLayout>;
+  </main></PatientDashboardLayout>;
 }

@@ -55,6 +55,7 @@ class HealthDocumentService:
             raise HealthDocumentValidationError("Patient profile not found")
         self._validate_content_type(content_type)
         document_id = uuid4()
+        original_filename = Path(filename.replace("\\", "/")).name[-255:] or "health-document"
         key = self._storage_key(profile.id, document_id, filename)
         try:
             self.storage.save(file, key, self.max_file_size)
@@ -67,6 +68,7 @@ class HealthDocumentService:
                     patient_id=profile.id,
                     tipo=document_type,
                     file_url=key,
+                    filename=original_filename,
                     descripcion=description,
                 )
             )
@@ -79,6 +81,17 @@ class HealthDocumentService:
         if profile is None:
             raise HealthDocumentValidationError("Patient profile not found")
         return self.documents.list_for_patient(profile.id)
+
+    def sharing_options(self, current_user: User):
+        profile = self.profiles.get_patient(current_user.id)
+        if profile is None:
+            raise HealthDocumentNotFoundError("Patient profile not found")
+        return self.documents.sharing_options(current_user.id, profile.id)
+
+    def share_with_professional(self, document_id: UUID, current_user: User, professional_id: UUID) -> None:
+        self._get_owned_document(document_id, current_user)
+        if not self.documents.share(document_id, current_user.id, professional_id):
+            raise HealthDocumentAccessError("DOCUMENT_SHARE_APPOINTMENT_REQUIRED")
 
     def search(self, current_user: User, query: str, document_type=None, page=1, page_size=20):
         """Search metadata within the same access scope as document downloads."""
@@ -95,7 +108,7 @@ class HealthDocumentService:
         return HealthDocumentSearchResponse(
             documents=[HealthDocumentSearchItem(
                 id=document.id, patient_user_id=patient_user_id, tipo=document.tipo,
-                descripcion=document.descripcion, fecha_subida=document.fecha_subida,
+                descripcion=document.descripcion, filename=document.filename, fecha_subida=document.fecha_subida,
             ) for document, patient_user_id in rows],
             total=total, page=page, page_size=page_size,
         )
@@ -104,22 +117,31 @@ class HealthDocumentService:
         profile = self.profiles.get_patient(patient_id)
         if profile is None:
             raise HealthDocumentNotFoundError("Patient profile not found")
-        self._require_professional_access(profile, professional_id)
-        return self.documents.list_for_patient(profile.id)
+        if self.appointments.health_sharing_scope(profile, professional_id) == "full":
+            return self.documents.list_for_patient(profile.id)
+        shared = self.documents.list_shared(profile, professional_id)
+        if not shared:
+            raise HealthDocumentAccessError("The patient has not shared health data")
+        return shared
 
     def download_for_patient(self, document_id: UUID, current_user: User):
+        return self._require_file(self._get_owned_document(document_id, current_user))
+
+    def _get_owned_document(self, document_id: UUID, current_user: User) -> HealthDocument:
         document = self._get(document_id)
         profile = self.profiles.get_patient(current_user.id)
         if profile is None or document.patient_id != profile.id:
             raise HealthDocumentAccessError("Document does not belong to this patient")
-        return self._require_file(document)
+        return document
 
     def download_for_professional(self, document_id: UUID, patient_id: UUID, professional_id: UUID):
         document = self._get(document_id)
         profile = self.profiles.get_patient(patient_id)
         if profile is None or document.patient_id != profile.id:
             raise HealthDocumentAccessError("Document does not belong to this patient")
-        self._require_professional_access(profile, professional_id)
+        if (self.appointments.health_sharing_scope(profile, professional_id) != "full"
+                and not self.documents.is_shared(document_id, patient_id, professional_id)):
+            raise HealthDocumentAccessError("The patient has not shared this document")
         return self._require_file(document)
 
     def _get(self, document_id: UUID) -> HealthDocument:
@@ -132,10 +154,6 @@ class HealthDocumentService:
         if not self.storage.exists(document.file_url):
             raise HealthDocumentNotFoundError("Health document file not found")
         return document
-
-    def _require_professional_access(self, profile, professional_id: UUID) -> None:
-        if self.appointments.health_sharing_scope(profile, professional_id) != "full":
-            raise HealthDocumentAccessError("The patient has not shared health data")
 
     @staticmethod
     def _validate_content_type(content_type: str | None) -> None:

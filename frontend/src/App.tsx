@@ -1,6 +1,6 @@
 import { translate } from './i18n/language';
 import { useLanguage } from './i18n/language';
-import { BrowserRouter, Link, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Link, Outlet, Route, Routes } from 'react-router-dom';
 import { PatientDashboardLayout } from './layouts/PatientDashboardLayout';
 import { AuthProvider } from './auth/AuthProvider';
 import { PublicLayout } from './layouts/PublicLayout';
@@ -36,13 +36,11 @@ import { VideoConsultationsIndexPage } from './pages/professional/VideoConsultat
 import { SpontaneousChatsPage } from './pages/SpontaneousChatsPage';
 
 function PatientMessagesPage() {
-  const navigate = useNavigate();
-  return <PatientDashboardLayout onProfile={() => navigate('/patientPanel')}><SpontaneousChatsPage /></PatientDashboardLayout>;
+  return <PatientDashboardLayout><SpontaneousChatsPage /></PatientDashboardLayout>;
 }
 
 function PatientAppointmentLayout() {
-  const navigate = useNavigate();
-  return <PatientDashboardLayout onProfile={() => navigate('/patientPanel')}><Outlet /></PatientDashboardLayout>;
+  return <PatientDashboardLayout><Outlet /></PatientDashboardLayout>;
 }
 
 export function App() {

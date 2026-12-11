@@ -52,14 +52,14 @@ function SharedDocuments({ documents, patientId, professionalId }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => () => request.current?.abort(), []);
-  async function download(id: string) {
+  async function download(item: (typeof documents)[number]) {
     if (request.current) return;
     const abort = new AbortController();
     request.current = abort;
     setBusy(true);
     setError('');
     try {
-      await downloadDocument({ id, patient_user_id: patientId }, 'professional', professionalId, abort.signal);
+      await downloadDocument({ ...item, patient_user_id: patientId }, 'professional', professionalId, abort.signal);
     } catch (failure: unknown) {
       if (!abort.signal.aborted) setError(professionalError(failure));
     } finally {
@@ -70,12 +70,12 @@ function SharedDocuments({ documents, patientId, professionalId }: {
   return <><h4>{translate("Documentos de salud")}</h4>
     {error && <p role="alert">{error}</p>}
     {documents.length ? <ul>{documents.map(item => <li key={item.id}>
-      {item.descripcion ?? item.tipo} · <button type="button" className="text-button" disabled={busy} onClick={() => { void download(item.id); }}>{translate("Descargar")}</button>
+      {item.filename || item.descripcion || item.tipo} · <button type="button" className="text-button" disabled={busy} onClick={() => { void download(item); }}>{translate("Descargar")}</button>
     </li>)}</ul> : <p>{translate("Sin documentos.")}</p>}
   </>;
 }
 
-function SharedHealthData({ data, patientId, professionalId }: { data: PatientHealthSnapshot; patientId: string; professionalId: string }) {
+function SharedHealthData({ data }: { data: PatientHealthSnapshot }) {
   if (!data.consent_shared || !data.sharing_scope || data.sharing_scope === 'none') return <p>{translate("El paciente no comparte sus datos de salud.")}</p>;
   const full = data.sharing_scope === 'full';
   return <>
@@ -105,7 +105,6 @@ function SharedHealthData({ data, patientId, professionalId }: { data: PatientHe
     {data.alcohol_logs?.length ? <ul>{data.alcohol_logs.map(item => <li key={item.id}>
       {item.date.split('-').reverse().join('/')} · {[translate("Nunca"), translate("Mensualmente o menos"), translate("De 2 a 4 veces al mes"), translate("De 2 a 3 veces a la semana"), translate("4 o más veces a la semana")][item.frequency ?? -1] ?? translate("Frecuencia sin registrar")}
     </li>)}</ul> : <p>{translate("Sin registros.")}</p>}
-    {full && <SharedDocuments documents={data.health_documents ?? []} patientId={patientId} professionalId={professionalId} />}
     {full && data.profile_id && <SharedRisks profileId={data.profile_id} />}
   </>;
 }
@@ -146,7 +145,11 @@ export function PatientRecord({ patient, onClose }: { patient: RecordPatient; on
       </section>
       {appointment && <PrescriptionAttachment focusRequest={prescriptionFocus} key={appointment.id} professionalId={professionalId} appointment={appointment} onBusy={setBusy} onSaved={() => { recipes.retry(); health.retry(); }} onCancel={() => { setAppointment(null); selectionButton.current?.focus(); }} />}
       <section><h3>{translate("Recetas")}</h3><p>{translate("Solo puedes adjuntar una receta después de finalizar la cita con el paciente.")}</p><Feedback {...recipes} />{recipes.data && <>{recipes.data.prescriptions.length === 0 && <p>{translate("No hay recetas para este paciente.")}</p>}<ul className="record-list">{recipes.data.prescriptions.map(item => <li key={item.id}><strong>{translate("Receta adjuntada el")} {appointmentDate(item.created_at)}</strong><p>{item.notas || translate("Sin notas adicionales")}</p><PrescriptionDownloadButton professionalId={professionalId} appointmentId={item.appointment_id} /></li>)}</ul><PatientPages page={recipes.data.page} size={recipes.data.page_size} total={recipes.data.total} onPage={setRecipePage} /></>}</section>
-      <section><h3>{translate("Resumen de salud compartido")}</h3><Feedback {...health} />{health.data && <SharedHealthData data={health.data} patientId={patient.id} professionalId={professionalId} />}</section>
+      <section><h3>{translate("Resumen de salud compartido")}</h3><Feedback {...health} />{health.data && <>
+        <SharedHealthData data={health.data} />
+        {(health.data.sharing_scope === 'full' || !!health.data.health_documents?.length) &&
+          <SharedDocuments documents={health.data.health_documents ?? []} patientId={patient.id} professionalId={professionalId} />}
+      </>}</section>
     </div>
   </Modal>;
 }

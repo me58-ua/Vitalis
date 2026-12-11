@@ -20,6 +20,8 @@ from app.services.health_document_service import (
 class FakeDocuments:
     def __init__(self):
         self.items = {}
+        self.eligible = set()
+        self.shares = set()
 
     def create(self, document):
         document.fecha_subida = datetime.now(timezone.utc)
@@ -31,6 +33,19 @@ class FakeDocuments:
 
     def list_for_patient(self, patient_id):
         return [item for item in self.items.values() if item.patient_id == patient_id]
+
+    def share(self, document_id, patient_user_id, professional_id):
+        if (patient_user_id, professional_id) not in self.eligible:
+            return False
+        self.shares.add((document_id, professional_id))
+        return True
+
+    def is_shared(self, document_id, patient_user_id, professional_id):
+        return (patient_user_id, professional_id) in self.eligible and (document_id, professional_id) in self.shares
+
+    def list_shared(self, profile, professional_id):
+        return [item for item in self.list_for_patient(profile.id)
+                if self.is_shared(item.id, profile.user_id, professional_id)]
 
 
 class FakeProfiles:
@@ -84,6 +99,7 @@ class HealthDocumentServiceTests(unittest.TestCase):
 
         self.assertEqual(document.patient_id, self.patient_profile.id)
         self.assertEqual(document.tipo, HealthDocumentType.REPORT)
+        self.assertEqual(document.filename, "external-report.pdf")
         self.assertEqual(self.storage.objects[document.file_url], b"pdf")
 
     def test_api_omits_storage_key_and_download_serves_file(self):
@@ -166,6 +182,30 @@ class HealthDocumentServiceTests(unittest.TestCase):
 
         with self.assertRaises(HealthDocumentAccessError):
             self.service.download_for_patient(document.id, SimpleNamespace(id=uuid.uuid4()))
+
+    def test_explicit_share_only_grants_the_selected_document_to_an_eligible_professional(self):
+        self.patient_profile.share_health_data = False
+        shared, private = [
+            self.service.upload(self.patient, io.BytesIO(b"pdf"), filename,
+                                "application/pdf", HealthDocumentType.REPORT, None)
+            for filename in ("shared.pdf", "private.pdf")
+        ]
+        professional = self.professional_user_id
+        patient = self.patient_user_id
+        with self.assertRaises(HealthDocumentAccessError):
+            self.service.share_with_professional(shared.id, self.patient, professional)
+        self.documents.eligible.add((patient, professional))
+        with self.assertRaises(HealthDocumentAccessError):
+            self.service.share_with_professional(shared.id, SimpleNamespace(id=uuid.uuid4()), professional)
+        self.service.share_with_professional(shared.id, self.patient, professional)
+        self.service.share_with_professional(shared.id, self.patient, professional)
+        self.assertEqual(self.service.list_for_professional(patient, professional), [shared])
+        self.assertEqual(self.service.download_for_professional(shared.id, patient, professional), shared)
+        with self.assertRaises(HealthDocumentAccessError):
+            self.service.download_for_professional(private.id, patient, professional)
+        self.documents.eligible.clear()
+        with self.assertRaises(HealthDocumentAccessError):
+            self.service.download_for_professional(shared.id, patient, professional)
 
 
 if __name__ == "__main__":

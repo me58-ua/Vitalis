@@ -263,6 +263,7 @@ class PatientHealthTests(unittest.TestCase):
         appointments = FakeHistoryAppointments(["appointment"], ["note"])
         appointments.choice = "basic"
         documents = Mock()
+        documents.list_shared.return_value = []
         service = PatientHealthService(
             repository, appointments, FakeHistoryPrescriptions([]), health_documents=documents,
         )
@@ -274,6 +275,10 @@ class PatientHealthTests(unittest.TestCase):
         for field in ("allergies", "medications", "family_history_entries", "health_documents", "profile_id"):
             self.assertNotIn(field, result)
         documents.list_for_patient.assert_not_called()
+        documents.list_shared.return_value = ["explicitly shared document"]
+        result = service.snapshot(profile, repository.professional_profile.user_id)
+        self.assertEqual(result["health_documents"], ["explicitly shared document"])
+        self.assertNotIn("allergies", result)
 
     def test_professional_without_shared_appointment_cannot_access_history(self):
         patient_user_id = uuid.uuid4()

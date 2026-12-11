@@ -264,7 +264,22 @@ export async function fixtureServer(origin = 'http://localhost:3000') {
       state.patientUploadCalls = (state.patientUploadCalls || 0) + 1;
       state.patientUploadMultipart = req.headers['content-type']?.startsWith('multipart/form-data') && raw.includes('name="tipo"') && raw.includes('name="file"');
       if (state.patientUploadFail) return send(422, { detail: 'Health document must be a PDF, JPEG, or PNG file' });
-      return send(201, { id: randomUUID(), patient_id: '00000000-0000-4000-8000-000000009001', tipo: 'informe', descripcion: null, fecha_subida: new Date().toISOString() });
+      const item = { id: randomUUID(), patient_id: '00000000-0000-4000-8000-000000009001', tipo: 'informe', descripcion: null, filename: 'test.pdf', fecha_subida: new Date().toISOString() };
+      state.uploadedPatientDocuments = [...(state.uploadedPatientDocuments ?? []), item];
+      return send(201, item);
+    }
+    if (path === '/patients/me/health/documents' && req.method === 'GET') {
+      const documents = state.uploadedPatientDocuments ?? [];
+      return send(200, { documents, total: documents.length });
+    }
+    if (path === '/patients/me/health/document-sharing' && req.method === 'GET') {
+      return send(200, { professionals: state.documentShareProfessionals ?? [], shares: state.documentShares ?? {} });
+    }
+    const documentShare = path.match(/^\/patients\/me\/health\/documents\/([^/]+)\/shares\/([^/]+)$/);
+    if (documentShare && req.method === 'PUT') {
+      const [, documentId, professionalId] = documentShare;
+      state.documentShares = { ...state.documentShares, [documentId]: [professionalId] };
+      return send(204);
     }
     if (path === '/chats/appointments') {
       const actor = demoLogin?.user ?? account;
@@ -277,6 +292,10 @@ export async function fixtureServer(origin = 'http://localhost:3000') {
     if (path === '/patients/me/consentimiento' && req.method === 'PATCH') {
       state.shareHealthData = JSON.parse(raw).share_health_data;
       return send(200, { share_health_data: state.shareHealthData });
+    }
+    if (path === '/patients/me/change-password' && req.method === 'POST') {
+      state.patientPasswordChange = JSON.parse(raw);
+      return send(400, { detail: 'INVALID_CURRENT_PASSWORD' });
     }
     if (path === '/patients/me/appointments' && req.method === 'POST') {
       state.patientBooking = JSON.parse(raw);

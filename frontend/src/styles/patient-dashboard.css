@@ -53,6 +53,15 @@
 .patient-disclaimer { font-size: 11px; color: var(--muted); }
 .patient-risk-card .text-button { margin-top: auto; }
 .patient-alerts { min-width: 0; }
+.patient-side-column { display: grid; align-content: start; gap: 24px; min-width: 0; }
+.patient-documents-card { display: grid; justify-items: start; gap: 12px; padding: 20px; border-radius: 12px; background: white; }
+.patient-documents-card h2 { font-size: 19px; margin: 0; }
+.patient-document-list { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.patient-document-list li { display: grid; gap: 8px; padding: 14px; border: 1px solid #d5e0d9; border-radius: 10px; overflow-wrap: anywhere; }
+.patient-document-list time { color: var(--muted); font-size: 0.875rem; }
+.patient-document-list p { margin: 0; }
+.patient-document-actions, .patient-document-share { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.patient-document-share select { max-width: 100%; }
 .patient-alerts ul { display: grid; gap: 16px; list-style: none; padding: 0; margin: 0; }
 .patient-alerts li { padding: 20px; background: white; border-radius: 12px; border-left: 3px solid #006c49; overflow-wrap: anywhere; }
 .patient-alerts li.is-read { border-color: #bfc9c3; }
@@ -71,6 +80,7 @@
 .patient-record-list time { font-size: 13px; color: var(--muted); }
 .patient-profile-details { display: grid; grid-template-columns: 1fr 1.5fr; gap: 16px; overflow-wrap: anywhere; }
 .patient-profile-details dd { margin: 0; }
+.patient-password-fields { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; }
 @media (max-width: 760px) { .patient-dashboard .patient-menu-button { display: grid; } }
 @media (max-width: 1200px) { .patient-sidebar { width: 232px; } .patient-dashboard-body { margin-left: 232px; } .patient-dashboard-main, .patient-dashboard-header { padding: 24px; } .patient-dashboard-main { grid-template-columns: minmax(0,1fr) 240px; } }
 @media (max-width: 1000px) { .patient-dashboard-main { grid-template-columns: 1fr; } .patient-alerts ul { grid-template-columns: repeat(2,minmax(0,1fr)); } }

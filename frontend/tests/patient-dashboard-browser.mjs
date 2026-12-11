@@ -64,8 +64,26 @@ export async function checkPatientDashboard({ fixture, evaluate, click, until, c
   await until(`document.querySelector('dialog [role="status"]')?.textContent.includes('subido correctamente')`);
   assert.equal(fixture.state.patientUploadCalls, 2);
   assert.equal(fixture.state.patientUploadMultipart, true);
+  await click('dialog button.primary');
+  await until(`document.querySelector('.patient-document-list strong')?.textContent === 'test.pdf'`);
+  assert.equal(await evaluate(`Boolean(document.querySelector('.patient-document-list time')?.dateTime)`), true);
+  await until(`document.querySelector('dialog')?.textContent.includes('Debes tener una cita')`);
+  assert.equal(await evaluate(`document.querySelector('.patient-document-actions button:last-child').disabled`), true);
   await click('dialog .modal-heading button');
-  results.push({ check: 'patient document multipart upload, server validation, retry and duplicate submission protection' });
+  fixture.state.documentShareProfessionals = [{ id: fixture.participants.professional.id, name: fixture.participants.professional.name }];
+  assert.equal(await evaluate(`document.querySelector('.patient-documents-card').nextElementSibling.matches('.patient-alerts')`), true);
+  await click('.patient-documents-card button');
+  await until(`document.querySelector('.patient-document-actions button:last-child:not(:disabled)') !== null`);
+  await click('.patient-document-actions button:last-child');
+  await evaluate(`(() => {
+    const form = document.querySelector('.patient-document-share');
+    form.elements.professional_id.selectedIndex = 1;
+    form.requestSubmit();
+  })()`);
+  await until(`document.querySelector('.patient-document-list')?.textContent.includes('Compartido con')`);
+  assert.deepEqual(fixture.state.documentShares[fixture.state.uploadedPatientDocuments[0].id], [fixture.participants.professional.id]);
+  await click('dialog .modal-heading button');
+  results.push({ check: 'patient document upload, filename, date, placement above alerts and sharing with an eligible professional' });
 
   await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
   results.push({ check: 'patient dashboard mobile geometry and SVG root dimensions', assets: await checkGeometry() });
@@ -73,9 +91,28 @@ export async function checkPatientDashboard({ fixture, evaluate, click, until, c
   await click('.patient-menu-button');
   await until(`document.querySelector('.patient-sidebar.is-open') !== null`);
   await click('.patient-sidebar nav button');
-  await until(`document.querySelector('dialog')?.textContent.includes('Sin registrar')`);
+  await until(`document.querySelector('dialog .patient-profile-details')?.textContent.includes(${JSON.stringify(fixture.participants.patient.email)})`);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('dialog .patient-profile-details dt'), label => label.textContent).includes('Peso')`), false);
+  await evaluate(`(() => {
+    const form = document.querySelector('dialog .patient-password-fields').form;
+    form.elements.current_password.value = 'incorrect-password';
+    form.elements.new_password.value = 'replacement-password';
+    form.elements.confirm_password.value = 'different-password';
+    form.requestSubmit();
+  })()`);
+  await until(`document.querySelector('dialog [role="alert"]')?.textContent.includes('Las contraseñas no coinciden')`);
+  assert.equal(fixture.state.patientPasswordChange, undefined);
+  await evaluate(`(() => {
+    const form = document.querySelector('dialog .patient-password-fields').form;
+    form.elements.confirm_password.value = form.elements.new_password.value;
+    form.requestSubmit();
+  })()`);
+  await until(`document.querySelector('dialog [role="alert"]')?.textContent.includes('La contraseña actual no es correcta')`);
+  assert.deepEqual(fixture.state.patientPasswordChange, {
+    current_password: 'incorrect-password', new_password: 'replacement-password',
+  });
   await click('dialog .modal-heading button');
   await until(`document.querySelector('.patient-sidebar.is-open') === null`);
   fixture.state.patientDashboardAppointments = undefined;
-  results.push({ check: 'patient mobile navigation opens profile with missing optional fields and closes after selection' });
+  results.push({ check: 'patient mobile profile shows account data and validates password changes' });
 }

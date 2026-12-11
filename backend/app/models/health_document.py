@@ -26,7 +26,19 @@ class HealthDocument(Base):
     )
     tipo: Mapped[HealthDocumentType] = mapped_column(String(20), nullable=False, index=True)
     file_url: Mapped[str] = mapped_column(Text, nullable=False)
+    filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
     descripcion: Mapped[str | None] = mapped_column(Text, nullable=True)
     fecha_subida: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     patient_profile = relationship("PatientProfile", back_populates="health_documents")
+
+
+class HealthDocumentShare(Base):
+    __tablename__ = "health_document_shares"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("health_documents.id", ondelete="CASCADE"), primary_key=True,
+    )
+    professional_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True,
+    )

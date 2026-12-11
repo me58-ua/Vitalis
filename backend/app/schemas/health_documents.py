@@ -12,6 +12,7 @@ class HealthDocumentResponse(BaseModel):
     id: UUID
     patient_id: UUID
     tipo: HealthDocumentType
+    filename: str | None = None
     descripcion: str | None
     fecha_subida: datetime
 
@@ -19,6 +20,16 @@ class HealthDocumentResponse(BaseModel):
 class HealthDocumentListResponse(BaseModel):
     documents: list[HealthDocumentResponse]
     total: int
+
+
+class DocumentShareProfessional(BaseModel):
+    id: UUID
+    name: str
+
+
+class DocumentSharingOptions(BaseModel):
+    professionals: list[DocumentShareProfessional]
+    shares: dict[UUID, list[UUID]]
 
 
 class HealthDocumentDescription(BaseModel):
@@ -29,6 +40,7 @@ class HealthDocumentSearchItem(BaseModel):
     id: UUID
     patient_user_id: UUID
     tipo: HealthDocumentType
+    filename: str | None = None
     descripcion: str | None
     fecha_subida: datetime
 

@@ -3,6 +3,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Modal } from './Modal';
 import { AccountErasure } from './AccountErasure';
 import { ProfilePhotoForm } from './ProfilePhotoForm';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../api/client';
+import { session } from '../api/session';
+import { errorMessage } from '../api/errors';
+import { localizedValue } from '../utils/dateTime';
+import axios from 'axios';
 import { useAdminQuery } from '../hooks/useAdminQuery';
 import { getPatientHabits, getPatientRiskHistory, uploadPatientDocument, patientUploadError } from '../api/patient';
 import { riskNames, riskValue, trendNames } from './PatientRiskCards';
@@ -45,11 +51,76 @@ export function PatientHabitsDialog({ onClose }: { onClose: () => void }) {
       <nav className="pagination" aria-label={translate("Páginas de hábitos")}><button disabled={page === 1} onClick={() => setPage(value => value - 1)}>{translate("Anterior")}</button><span>{translate("Página")} {page}</span><button disabled={page * state.data.page_size >= state.data.total} onClick={() => setPage(value => value + 1)}>{translate("Siguiente")}</button></nav></>}
   </div></Modal>;
 }
-export function PatientProfileDialog({ user, profile, onClose }: { user: User; profile: PatientProfile; onClose: () => void }) {
+export function PatientProfileDialog({ user, onClose }: { user: User; onClose: () => void }) {
+  const navigate = useNavigate();
   const [erasing, setErasing] = useState(false);
-  return <Modal title={translate("Tu perfil")} onClose={onClose} busy={erasing}><ProfilePhotoForm /><dl className="patient-profile-details"><dt>{translate("Nombre")}</dt><dd>{user.name}</dd><dt>{translate("Correo electrónico")}</dt><dd>{user.email}</dd><dt>{translate("Altura")}</dt><dd>{profile.height_cm == null ? translate("Sin registrar") : `${profile.height_cm} cm`}</dd><dt>{translate("Peso")}</dt><dd>{profile.weight_kg == null ? translate("Sin registrar") : `${profile.weight_kg} kg`}</dd><dt>{translate("Zona horaria")}</dt><dd>{profile.timezone}</dd></dl><AccountErasure onBusyChange={setErasing} /></Modal>;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (request.current || erasing) return;
+    const values = new FormData(event.currentTarget);
+    if (values.get('new_password') !== values.get('confirm_password')) {
+      setError(translate("Las contraseñas no coinciden."));
+      return;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    setSaving(true);
+    setError('');
+    try {
+      await api.post('/patients/me/change-password', {
+        current_password: values.get('current_password'),
+        new_password: values.get('new_password'),
+      }, { signal: controller.signal });
+      if (!controller.signal.aborted) {
+        session.replace(null);
+        navigate('/login', { replace: true });
+      }
+    } catch (failure: unknown) {
+      if (!controller.signal.aborted) {
+        const detail = axios.isAxiosError<{ detail?: unknown }>(failure) ? failure.response?.data?.detail : undefined;
+        setError(detail === 'INVALID_CURRENT_PASSWORD'
+          ? translate("La contraseña actual no es correcta.")
+          : errorMessage(failure));
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        request.current = null;
+        setSaving(false);
+      }
+    }
+  }
+
+  return <Modal title={translate("Tu perfil")} onClose={onClose} busy={erasing || saving}>
+    <dl className="patient-profile-details">
+      <dt>{translate("Nombre")}</dt><dd>{user.name}</dd>
+      <dt>{translate("Nombre de usuario")}</dt><dd>{user.username}</dd>
+      <dt>{translate("Fecha de nacimiento")}</dt><dd>{localizedValue(user.birth_date, 'date') || translate("Sin registrar")}</dd>
+      <dt>{translate("Correo electrónico")}</dt><dd>{user.email}</dd>
+      <dt>{translate("Teléfono de la cuenta")}</dt><dd>{user.tel || translate("Sin registrar")}</dd>
+    </dl>
+    <ProfilePhotoForm />
+    <section aria-labelledby="patient-password-title">
+      <h3 id="patient-password-title">{translate("Cambiar contraseña")}</h3>
+      <p>{translate("Al cambiarla se invalidan todas tus sesiones y tendrás que volver a iniciar sesión.")}</p>
+      <form onSubmit={event => { void changePassword(event); }}>
+        <fieldset className="patient-dialog-content patient-password-fields" disabled={saving || erasing}>
+          <label>{translate("Contraseña actual")}<input type="password" name="current_password" autoComplete="current-password" required /></label>
+          <label>{translate("Nueva contraseña")}<input type="password" name="new_password" autoComplete="new-password" required minLength={8} maxLength={128} /></label>
+          <label>{translate("Confirmar nueva contraseña")}<input type="password" name="confirm_password" autoComplete="new-password" required minLength={8} maxLength={128} /></label>
+          {error && <p className="error-state" role="alert">{error}</p>}
+          <button className="button primary">{translate("Cambiar contraseña")}</button>
+        </fieldset>
+      </form>
+    </section>
+    {!saving && <AccountErasure onBusyChange={setErasing} />}
+  </Modal>;
 }
-export function PatientUploadDialog({ onClose }: { onClose: () => void }) {
+export function PatientUploadDialog({ onClose, onViewDocuments }: { onClose: () => void; onViewDocuments: () => void }) {
   const [tipo, setTipo] = useState<DocumentType>('informe');
   const [description, setDescription] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -65,7 +136,7 @@ export function PatientUploadDialog({ onClose }: { onClose: () => void }) {
     catch (failure: unknown) { if (!controller.signal.aborted) setError(patientUploadError(failure)); }
     finally { if (!controller.signal.aborted) { flight.current = null; setBusy(false); } }
   }
-  return <Modal title={translate("Subir documento de salud")} onClose={onClose} busy={busy}>{success ? <div className="patient-dialog-content"><p role="status">{translate("Documento subido correctamente. Puedes encontrarlo en la búsqueda de documentos.")}</p><button className="button primary" onClick={onClose}>{translate("Cerrar")}</button></div> : <form className="patient-dialog-content" onSubmit={event => { void submit(event); }}>
+  return <Modal title={translate("Subir documento de salud")} onClose={onClose} busy={busy}>{success ? <div className="patient-dialog-content"><p role="status">{translate("Documento subido correctamente.")}</p><button className="button primary" onClick={onViewDocuments}>{translate("Ver mis documentos")}</button></div> : <form className="patient-dialog-content" onSubmit={event => { void submit(event); }}>
     <label>{translate("Tipo de documento")}<select value={tipo} disabled={busy} onChange={event => { const value = event.target.value; if (value === 'informe' || value === 'analitica' || value === 'otro') setTipo(value); }}><option value="informe">{translate("Informe")}</option><option value="analitica">{translate("Analítica")}</option><option value="otro">{translate("Otro")}</option></select></label>
     <label>{translate("Archivo (PDF, JPEG o PNG)")}<input type="file" accept="application/pdf,image/jpeg,image/png" required disabled={busy} onChange={event => setFile(event.target.files?.[0] ?? null)} /></label>
     <label>{translate("Descripción (opcional)")}<textarea value={description} disabled={busy} onChange={event => setDescription(event.target.value)} /></label>

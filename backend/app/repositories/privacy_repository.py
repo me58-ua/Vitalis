@@ -6,7 +6,7 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models import (
-    AlcoholLog, Allergy, ChronicCondition, FamilyHistoryEntry, HabitLog, HealthDocument,
+    AlcoholLog, Allergy, ChronicCondition, FamilyHistoryEntry, HabitLog, HealthDocument, HealthDocumentShare,
     Medication, PatientProfile, User,
     RiskSnapshot, ProfessionalTimeBlock, ProfessionalSchedule, SpontaneousChat, SpontaneousChatMessage,
     Appointment, AppointmentNote, AppointmentStatusHistory, AuditAction, ChatMessage, Notification,
@@ -97,6 +97,7 @@ class PrivacyRepository:
             related.extend(UUID(record["id"]) for record in records.get("health_documents", []))
             related.append(patient.id)
         if professional is not None:
+            self.session.execute(delete(HealthDocumentShare).where(HealthDocumentShare.professional_id == user.id))
             records["professional_profiles"] = [self.snapshot(professional)]
             related.append(professional.id)
         self.session.execute(delete(Notification).where(or_(

@@ -1403,6 +1403,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/patients/me/health/document-sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List My Document Share Options */
+        get: operations["list_my_document_share_options_patients_me_health_document_sharing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/patients/me/health/documents/{document_id}/shares/{professional_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Share My Health Document */
+        put: operations["share_my_health_document_patients_me_health_documents__document_id__shares__professional_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/patients/me/health/documents/{document_id}": {
         parameters: {
             query?: never;
@@ -3014,6 +3048,25 @@ export interface components {
             /** Diagnosis */
             diagnosis?: string | null;
         };
+        /** DocumentShareProfessional */
+        DocumentShareProfessional: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** DocumentSharingOptions */
+        DocumentSharingOptions: {
+            /** Professionals */
+            professionals: components["schemas"]["DocumentShareProfessional"][];
+            /** Shares */
+            shares: {
+                [key: string]: string[];
+            };
+        };
         /**
          * FamilyHistoryCondition
          * @enum {string}
@@ -3163,6 +3216,8 @@ export interface components {
              */
             patient_id: string;
             tipo: components["schemas"]["HealthDocumentType"];
+            /** Filename */
+            filename?: string | null;
             /** Descripcion */
             descripcion: string | null;
             /**
@@ -3184,6 +3239,8 @@ export interface components {
              */
             patient_user_id: string;
             tipo: components["schemas"]["HealthDocumentType"];
+            /** Filename */
+            filename?: string | null;
             /** Descripcion */
             descripcion: string | null;
             /**
@@ -7829,6 +7886,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HealthDocumentResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_document_share_options_patients_me_health_document_sharing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSharingOptions"];
+                };
+            };
+        };
+    };
+    share_my_health_document_patients_me_health_documents__document_id__shares__professional_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

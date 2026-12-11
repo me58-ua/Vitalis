@@ -2,7 +2,7 @@ import { translate } from '../../i18n/language';
 import { useLanguage } from '../../i18n/language';
 import { onboardingAnswer, onboardingOption, onboardingQuestion, onboardingSummary } from '../../i18n/onboarding';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { PatientDashboardLayout } from '../../layouts/PatientDashboardLayout';
 import { answerOnboarding, confirmOnboarding, getOnboarding, giveOnboardingConsent, skipOnboardingQuestion, onboardingError, type OnboardingReview, type OnboardingState } from '../../api/onboarding';
@@ -33,7 +33,6 @@ export function PatientOnboardingPage() {
 
 function OnboardingChat() {
   const language = useLanguage();
-  const navigate = useNavigate();
   const [state, setState] = useState<OnboardingState | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -72,7 +71,7 @@ function OnboardingChat() {
   const skippedIds = new Set([...(state?.skipped_questions ?? []), ...(state?.auto_skipped_questions ?? [])]);
   const progress = state ? Math.round(state.completed_questions / state.total_questions * 100) : 0;
   if (completed) return <Navigate to="/patientPanel/onboarding/listo" replace />;
-  return <PatientDashboardLayout onProfile={() => navigate('/patientPanel')}><main id="contenido" className="onboarding-main">
+  return <PatientDashboardLayout><main id="contenido" className="onboarding-main">
     <header className="onboarding-heading"><div><span className="onboarding-eyebrow">{translate("TU PERFIL DE SALUD, PASO A PASO")}</span><h1>{translate("Completa tu perfil de salud")}</h1><p>{translate("Cuéntanos sobre tu salud y confirma cada respuesta antes de guardarla.")}</p></div><Link className="button secondary" to="/patientPanel">{translate("Guardar y pausar")}</Link></header>
     <ol className="onboarding-steps" aria-label={translate("Progreso del registro")}><li aria-current={!consented ? 'step' : undefined} className={consented ? 'done' : 'current'}><span>{consented ? '✓' : '1'}</span><div><small>{translate("Paso 1")}</small><strong>{translate("Tu consentimiento")}</strong></div></li><li aria-current={consented && !completed ? 'step' : undefined} className={completed ? 'done' : consented ? 'current' : ''}><span>{completed ? '✓' : '2'}</span><div><small>{translate("Paso 2")}</small><strong>{translate("Responde y confirma")}</strong></div></li><li aria-current={completed ? 'step' : undefined} className={completed ? 'done' : ''}><span>{completed ? '✓' : '3'}</span><div><small>{translate("Paso 3")}</small><strong>{translate("Perfil completado")}</strong></div></li></ol>
     <div className="onboarding-columns"><section className="onboarding-chat" aria-label={translate("Conversación de registro de salud")}><p className="onboarding-notice">{translate("Este asistente ayuda a completar tu perfil y no sustituye la valoración de un profesional sanitario.")}</p>

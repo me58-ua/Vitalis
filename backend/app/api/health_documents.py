@@ -18,7 +18,7 @@ from app.models import HealthDocumentType, User
 from app.repositories.appointment_repository import AppointmentRepository
 from app.repositories.health_document_repository import HealthDocumentRepository
 from app.repositories.profile_repository import ProfileRepository
-from app.schemas.health_documents import HealthDocumentListResponse, HealthDocumentResponse, HealthDocumentSearchResponse
+from app.schemas.health_documents import DocumentSharingOptions, HealthDocumentListResponse, HealthDocumentResponse, HealthDocumentSearchResponse
 from app.services.file_storage import FileStorage
 from app.services.health_document_service import (
     HealthDocumentAccessError,
@@ -88,12 +88,32 @@ def upload_health_document(
 
 
 @router.get("/patients/me/health/documents", response_model=HealthDocumentListResponse)
-def list_my_health_documents(current_user: CurrentPatient, documents: Documents, profiles: Profiles, appointments: Appointments, storage: Storage):
+def list_my_health_documents(current_user: CurrentPatient, documents: Documents, profiles: Profiles, appointments: Appointments, storage: Storage, response: Response):
+    response.headers["Cache-Control"] = "no-store"
     try:
         items = _service(documents, profiles, appointments, storage).list_for_patient(current_user)
         return {"documents": items, "total": len(items)}
     except HealthDocumentValidationError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+
+
+@router.get("/patients/me/health/document-sharing", response_model=DocumentSharingOptions)
+def list_my_document_share_options(current_user: CurrentPatient, documents: Documents, profiles: Profiles, appointments: Appointments, storage: Storage, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return _service(documents, profiles, appointments, storage).sharing_options(current_user)
+    except HealthDocumentNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@router.put("/patients/me/health/documents/{document_id}/shares/{professional_id}", status_code=204)
+def share_my_health_document(document_id: UUID, professional_id: UUID, current_user: CurrentPatient, documents: Documents, profiles: Profiles, appointments: Appointments, storage: Storage) -> None:
+    try:
+        _service(documents, profiles, appointments, storage).share_with_professional(document_id, current_user, professional_id)
+    except HealthDocumentAccessError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except HealthDocumentNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 @router.get("/patients/me/health/documents/{document_id}")

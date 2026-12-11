@@ -87,13 +87,18 @@ class PatientHealthService(LegacyOnboardingMixin):
                 result["habit_logs"] = self.profiles.list_habit_logs(profile.id)
         else:
             result = {"consent_shared": False, "message_code": "HEALTH_DATA_NOT_SHARED"}
+        if self.health_documents is not None:
+            documents = (
+                self.health_documents.list_for_patient(profile.id) if scope == "full"
+                else self.health_documents.list_shared(profile, professional_id)
+            )
+            if documents or scope == "full":
+                result["health_documents"] = documents
         if scope == "full":
             records = self.profiles.list_health_records(profile.id)
             result.update(records)
             result.update(profile_id=profile.id, blood_type=getattr(profile, "blood_type", None))
             result["family_history_status"] = family_history_status(profile, records.get("family_history_entries", []))
-            if self.health_documents is not None:
-                result["health_documents"] = self.health_documents.list_for_patient(profile.id)
             self.audit.record(
                 professional_id, UserRole.PROFESSIONAL, AuditAction.READ,
                 "alcohol_log", profile.id, profile.user_id,
