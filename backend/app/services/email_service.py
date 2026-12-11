@@ -1,9 +1,12 @@
 # Servicio de correo: renderiza plantillas y envía mensajes de bienvenida, citas, contraseñas y notificaciones.
+import json
 import logging
 from email.message import EmailMessage
 from html import escape
 from pathlib import Path
 from smtplib import SMTP
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -22,6 +25,13 @@ def _render_template(template_name: str, **context: object) -> str:
 
 
 def _send_email(recipient: str, subject: str, html_content: str) -> bool:
+    api_key = settings.BREVO_API_KEY.get_secret_value().strip()
+    if api_key:
+        sender = settings.BREVO_FROM_EMAIL.strip()
+        if not sender:
+            raise OSError("BREVO_FROM_EMAIL must be configured for Brevo email delivery.")
+        return _send_brevo_email(api_key, sender, recipient, subject, html_content)
+
     smtp_host = settings.SMTP_HOST.strip()
     if not smtp_host:
         logging.info(
@@ -42,7 +52,7 @@ def _send_email(recipient: str, subject: str, html_content: str) -> bool:
     message.set_content("This email requires an HTML-capable client.")
     message.add_alternative(html_content, subtype="html")
 
-    with SMTP(smtp_host, smtp_port) as smtp_server:
+    with SMTP(smtp_host, smtp_port, timeout=15) as smtp_server:
         smtp_server.starttls()
         if smtp_user and smtp_password:
             smtp_server.login(smtp_user, smtp_password)
@@ -51,10 +61,33 @@ def _send_email(recipient: str, subject: str, html_content: str) -> bool:
     return True
 
 
+def _send_brevo_email(api_key: str, sender: str, recipient: str, subject: str, html_content: str) -> bool:
+    payload = {
+        "sender": {"email": sender, "name": settings.APP_NAME},
+        "to": [{"email": recipient}],
+        "subject": subject,
+        "htmlContent": html_content,
+    }
+    request = Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"api-key": api_key, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            return response.status == 201
+    except HTTPError as error:
+        logging.warning("Brevo email request rejected with HTTP status %s", error.code)
+        raise OSError("Brevo rejected the email request.") from None
+    except (URLError, TimeoutError):
+        raise OSError("Could not reach the Brevo email API.") from None
+
+
 def send_welcome_email(email: str, name: str) -> None:
     template_context = {
         "name": name,
-        "support_email": settings.SMTP_FROM_EMAIL.strip() or "soporte@vitalis.es",
+        "support_email": settings.BREVO_FROM_EMAIL.strip() or settings.SMTP_FROM_EMAIL.strip() or "soporte@vitalis.es",
     }
     html_content = _render_template("welcome.html", **template_context)
     try:

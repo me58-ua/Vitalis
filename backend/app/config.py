@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_FROM_EMAIL: str = ""
+    BREVO_API_KEY: SecretStr = SecretStr("")
+    BREVO_FROM_EMAIL: str = ""
 
     # JWT
     JWT_SECRET_KEY: str

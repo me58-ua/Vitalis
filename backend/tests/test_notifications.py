@@ -1,10 +1,14 @@
+import json
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from pydantic import SecretStr
+
 from app.models import EmailStatus
+from app.services.email_service import send_product_notification_email
 from app.services.notification_dispatcher import NotificationDispatcher
 from app.services.notification_service import NotificationService
 
@@ -69,6 +73,29 @@ class FakeNotificationRepository:
 
 
 class NotificationTests(unittest.TestCase):
+    def test_brevo_sends_notification_over_https_when_configured(self):
+        with (
+            patch("app.services.email_service.settings.BREVO_API_KEY", SecretStr("test-key")),
+            patch("app.services.email_service.settings.BREVO_FROM_EMAIL", "sender@example.invalid"),
+            patch("app.services.email_service.urlopen") as post,
+            patch("app.services.email_service.SMTP") as smtp,
+        ):
+            post.return_value.__enter__.return_value.status = 201
+            sent = send_product_notification_email(
+                "patient@example.invalid", "Cita confirmada", "Dirección de la consulta: Calle Mayor 12",
+            )
+        self.assertTrue(sent)
+        smtp.assert_not_called()
+        request = post.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.brevo.com/v3/smtp/email")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("Api-key"), "test-key")
+        payload = json.loads(request.data)
+        self.assertEqual(payload["sender"]["email"], "sender@example.invalid")
+        self.assertEqual(payload["to"], [{"email": "patient@example.invalid"}])
+        self.assertEqual(payload["subject"], "Cita confirmada")
+        self.assertIn("Calle Mayor 12", payload["htmlContent"])
+
     @patch("app.services.notification_dispatcher.send_product_notification_email", return_value=True)
     def test_calculation_completion_creates_one_app_notice_and_one_email(self, send):
         patient_id = uuid.uuid4()

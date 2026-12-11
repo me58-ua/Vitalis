@@ -1,6 +1,7 @@
 # Dispatcher de notificaciones: crea recordatorios de citas y procesa el envío de correos pendientes.
+import logging
 from datetime import datetime, timedelta, timezone
-from smtplib import SMTPException
+from smtplib import SMTPRecipientsRefused, SMTPResponseException
 
 from app.models import AppointmentStatus, AppointmentType, EmailStatus, Notification
 from app.config import settings
@@ -9,6 +10,9 @@ from app.repositories.notification_repository import NotificationRepository
 from app.repositories.user_repository import UserRepository
 from app.services.email_service import send_product_notification_email
 from app.services.notification_service import NotificationService
+
+
+logger = logging.getLogger(__name__)
 
 
 APPOINTMENT_LOCATION_EMAIL_TYPES = {
@@ -61,7 +65,17 @@ class NotificationDispatcher:
                     self._email_message(notification),
                     f"{settings.FRONTEND_URL.rstrip('/')}{path}",
                 )
-            except (OSError, SMTPException):
+            except OSError as error:
+                # SMTP response text can contain recipient addresses.
+                codes = []
+                if isinstance(error, SMTPRecipientsRefused):
+                    codes = sorted({code for code, _ in error.recipients.values()})
+                elif isinstance(error, SMTPResponseException):
+                    codes = [error.smtp_code]
+                logger.warning(
+                    "Notification email failed id=%s type=%s attempt=%s error=%s smtp_codes=%s",
+                    notification.id, notification.type, attempts, type(error).__name__, codes,
+                )
                 sent = False
             status = EmailStatus.SENT if sent else EmailStatus.FAILED
             self.notifications.update_email_result(
