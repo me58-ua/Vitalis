@@ -1,4 +1,10 @@
 export const english: Readonly<Record<string, string>> = {
+  "Descargar informe en PDF": "Download PDF report",
+  "Preparando PDF…": "Preparing PDF…",
+  "Informe de salud y riesgos": "Health and risk report",
+  "Fuente": "Source",
+  "Aún no hay evaluaciones de riesgo calculadas.": "There are no calculated risk assessments yet.",
+  "Necesitas activar el consentimiento de evaluación para consultar los riesgos.": "You need to grant assessment consent to view your risks.",
   "Mis documentos": "My documents",
   "Ver mis documentos": "View my documents",
   "Compartir con": "Share with",

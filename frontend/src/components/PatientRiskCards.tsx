@@ -18,6 +18,9 @@ const categories: () => Record<string, string> = () => ({
   short_sleep: translate("Sueño insuficiente"), meets_sleep_minimum: translate("Alcanza el umbral de 7 horas"),
 });
 export const trendNames: () => Record<string, string> = () => ({ improving: translate("Mejora"), worsening: translate("Empeoramiento"), stable: translate("Estable"), insufficient_history: translate("Historial insuficiente") });
+export function riskCategory(category?: string | null) {
+  return category ? categories()[category] ?? translate("Clasificación no disponible") : translate("Sin clasificación");
+}
 const missingNames: () => Record<string, string> = () => ({
   height_cm: 'altura', weight_kg: 'peso', birth_date: translate("fecha de nacimiento"), adult_age: translate("edad adulta"), valid_measurements: translate("medidas válidas"),
   frequency: translate("frecuencia de consumo"), quantity: translate("cantidad consumida"), binge: translate("consumo intensivo"), sex_at_birth: translate("sexo al nacer"), valid_scores: translate("respuestas válidas de AUDIT-C"),
@@ -39,7 +42,7 @@ export function PatientRiskCards({ results, onHistory }: { results: PatientRiskI
       <h3>{riskNames()[model] ?? translate("Evaluación adicional")}</h3>
       {!item ? <p>{translate("Evaluación no disponible.")}</p> : item.status === 'insufficient_data' ? <><p>{translate("Datos insuficientes")}</p>{model === 'bmi' && <p>{translate("No se puede calcular el BMI porque faltan datos.")}</p>}<p className="field-help">{translate("Falta información:")} {(item.missing ?? []).map(field => missingNames()[field] ?? translate("dato requerido por el servidor")).join(', ') || translate("completa tus datos de salud")}.</p></>
         : item.status === 'error' ? <p role="alert">{translate("No se ha podido completar esta evaluación.")}</p>
-          : <><p className="patient-risk-value">{riskValue(model, item.metric_value)}</p><p>{item.category ? categories()[item.category] ?? translate("Clasificación no disponible") : translate("Sin clasificación")}</p>
+          : <><p className="patient-risk-value">{riskValue(model, item.metric_value)}</p><p>{riskCategory(item.category)}</p>
             <p className="patient-risk-explanation">{item.explanation}</p>
             {item.source.startsWith('https://') && <p><a href={item.source} target="_blank" rel="noreferrer">{translate("Consultar fuente de salud")}</a></p>}
             {model !== 'sleep' && <span className="patient-trend">{trendNames()[item.trend] ?? translate("Tendencia no disponible")}</span>}</>}

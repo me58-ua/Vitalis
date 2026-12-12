@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.models import HealthDocument, HealthDocumentType, UserRole
+from app.models import HealthDocument, HealthDocumentShare, HealthDocumentType, UserRole
 from app.repositories.health_document_repository import HealthDocumentRepository
 from app.repositories.appointment_repository import AppointmentRepository
 from app.services.health_document_service import (
@@ -25,9 +25,11 @@ class DocumentSearchTests(unittest.TestCase):
             connection.exec_driver_sql("CREATE TABLE patient_profiles (id CHAR(32) PRIMARY KEY, user_id CHAR(32), share_health_data BOOLEAN)")
             connection.exec_driver_sql(
                 "CREATE TABLE appointments (id CHAR(32) PRIMARY KEY, patient_id CHAR(32), "
-                "professional_id CHAR(32), health_sharing VARCHAR(5), created_at DATETIME, updated_at DATETIME)"
+                "professional_id CHAR(32), health_sharing VARCHAR(5), status VARCHAR(20) NOT NULL DEFAULT 'confirmed', "
+                "created_at DATETIME, updated_at DATETIME)"
             )
         HealthDocument.__table__.create(self.engine)
+        HealthDocumentShare.__table__.create(self.engine)
         self.db = Session(self.engine)
         self.addCleanup(self.engine.dispose)
         self.addCleanup(self.db.close)
@@ -103,6 +105,20 @@ class DocumentSearchTests(unittest.TestCase):
         self.assertNotEqual(result.documents[0].id, next_page.documents[0].id)
         self.assertEqual(self.service.search(self.patient, "analitica").total, 1)
         self.assertEqual(self.service.search(self.patient, "informe", HealthDocumentType.LABORATORY).total, 0)
+
+    def test_explicit_share_only_exposes_that_document_while_appointment_is_not_cancelled(self):
+        shared = self.document(self.patient, "Informe compartido")
+        self.document(self.patient, "Informe privado")
+        self.appointment(self.patient, "none", "2026-01-01")
+        self.db.add(HealthDocumentShare(document_id=shared.id, professional_id=self.professional.id))
+        self.db.flush()
+
+        result = self.service.search(self.professional, "Informe")
+        self.assertEqual(result.total, 1)
+        self.assertEqual([item.id for item in result.documents], [shared.id])
+
+        self.db.connection().exec_driver_sql("UPDATE appointments SET status = 'cancelled'")
+        self.assertEqual(self.service.search(self.professional, "Informe").total, 0)
 
     def test_revocation_removes_only_selected_professionals_access(self):
         another = SimpleNamespace(id=uuid4(), role=UserRole.PROFESSIONAL)

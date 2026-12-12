@@ -12,6 +12,7 @@ import { patientAppointmentPath } from '../../api/appointmentFollowUp';
 import { setPatientAIConsent } from '../../api/patient';
 import { errorMessage } from '../../api/errors';
 import { PatientRiskCards } from '../../components/PatientRiskCards';
+import { PatientReportExport } from '../../components/PatientReportExport';
 import { PatientDocumentsDialog } from '../../components/PatientDocumentsDialog';
 import { PatientHabitsDialog, PatientHistoryDialog, PatientQueryFeedback, PatientUploadDialog, patientDate } from '../../components/PatientDashboardDialogs';
 import { Modal } from '../../components/Modal';
@@ -80,7 +81,7 @@ function PatientDashboard() {
     </div></section>
     <nav className="patient-quick-actions" aria-label={translate("Accesos rápidos")}><button onClick={() => setDialog('upload')}><span><img src={upload} alt="" /></span>{translate("Subir documentos")}</button><button onClick={() => setDialog('habits')}><span><img src={habits} alt="" /></span>{translate("Ver hábitos")}</button><button className="patient-history-action" onClick={() => showHistory()}><span><img src={history} alt="" /></span><strong>{translate("Historial de salud")}</strong><small>{translate("Revisar evaluaciones anteriores")}</small></button><Link to="/patientPanel/misCitas"><span><img src={appointment} alt="" /></span>{translate("Mis próximas citas")}</Link></nav>
     <section id="evaluaciones" aria-labelledby="patient-risks-title"><div className="patient-section-heading"><h2 id="patient-risks-title">{translate("Tus evaluaciones de salud")}</h2><button className="text-button" onClick={() => { profile.retry(); risks.retry(); }}>{translate("Actualizar")}</button></div><PatientQueryFeedback {...profile} />
-      {profile.data && <><PatientQueryFeedback {...risks} />{risks.data && (risks.data.ai_consent_required ? <PatientConsent profile={profile.data} onSaved={() => { profile.retry(); risks.retry(); }} /> : <PatientRiskCards results={risks.data.results} onHistory={showHistory} />)}</>}
+      {profile.data && <><PatientReportExport /><PatientQueryFeedback {...risks} />{risks.data && (risks.data.ai_consent_required ? <PatientConsent profile={profile.data} onSaved={() => { profile.retry(); risks.retry(); }} /> : <PatientRiskCards results={risks.data.results} onHistory={showHistory} />)}</>}
     </section>
   </div><div className="patient-side-column">
     <section className="patient-documents-card" aria-labelledby="patient-documents-heading">

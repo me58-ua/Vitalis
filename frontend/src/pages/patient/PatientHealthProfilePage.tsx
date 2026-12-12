@@ -10,6 +10,7 @@ import { SharedAppointmentNotes } from './PatientAppointmentDetailPage';
 import { restartOnboarding, onboardingError } from '../../api/onboarding';
 import { PatientQueryFeedback, patientDate } from '../../components/PatientDashboardDialogs';
 import { ProfessionalHealthSharing } from '../../components/ProfessionalHealthSharing';
+import { PatientReportExport } from '../../components/PatientReportExport';
 import { familyConditionNames } from '../../utils/familyHistory';
 import allergiesIcon from '../../assets/figma/health-profile/allergies.svg';
 import medicationIcon from '../../assets/figma/health-profile/medication.svg';
@@ -79,6 +80,7 @@ export function PatientHealthProfilePage() {
     {data && profile && <>
       {completed && <div className="health-saved-banner"><span aria-hidden="true">✓</span><div><strong>{translate("Tu información de salud, registrada y confirmada por ti")}</strong><p>{translate("Aquí puedes consultar los datos del asistente y actualizarlos cuando cambien.")}</p></div></div>}
       <header className="health-profile-heading"><div><span className="health-eyebrow">{translate("TU INFORMACIÓN DE SALUD")}</span><h1>{translate("Mi perfil de salud")}</h1><p>{translate("Tus datos personales de salud, reunidos en un solo lugar.")}</p></div><button className="button primary health-open-assistant" disabled={starting} onClick={() => { void openAssistant(); }}>{starting ? translate("Abriendo…") : completed ? translate("Actualizar con el asistente IA") : translate("Continuar con el asistente IA")}</button></header>
+      <PatientReportExport />
       <p className="health-muted">{translate("Los datos se añaden o cambian únicamente mediante el asistente IA. Puedes omitir las preguntas sin modificar lo que ya está guardado.")}</p>
       <div className="health-integrity"><div><span className="health-integrity-check" aria-hidden="true">{completed ? '✓' : '○'}</span><div><strong>{completed ? translate("Registro inicial completado") : translate("Tu perfil está en construcción")}</strong><p>{translate("Los datos desconocidos se muestran como pendientes.")}</p></div></div><Link to="/patientPanel#evaluaciones">{translate("Ver mis análisis de riesgos →")}</Link></div>
       <div className="health-profile-grid"><div className="health-profile-column">
